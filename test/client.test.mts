@@ -72,7 +72,10 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
   assert.equal(tab.options.order, -1000)
   assert.equal(typeof overlay, 'function')
   assert.equal(Object.keys(labels).length, 8)
-  for (const locale of Object.values(labels)) assert.deepEqual(Object.keys(locale).sort(), Object.keys(labels.en).sort())
+  for (const locale of Object.values(labels)) {
+    assert.deepEqual(Object.keys(locale).sort(), Object.keys(labels.en).sort())
+    for (const key of ['hidden', 'hiddenHint', 'noHiddenResults', 'bundleMembers']) assert.ok(locale[key].trim())
+  }
   assert.equal(reads, 0)
   const render = async (allowed = true, rowsAllowed = allowed, bundleWrite = allowed, rowWrite = rowsAllowed) => act(async () => {
     const view = createElement(tab.component, {
@@ -602,4 +605,99 @@ test('an old list never overwrites newer results after reconnection', async t =>
   await act(async () => pending.resolve(success(pkg)))
   assert.equal(page.reads(), 3)
   assert.deepEqual(page.results().map(row => row['data-plugin-search-result']), ['item:shell'])
+})
+
+test('Hidden is a searchable, expandable, read-only list even with full write access', async t => {
+  const rows = [
+    { rowId: 'shell', moduleName: 'internal-shell', entryId: 'shell-live', meta: { title: { zh: '终端', en: 'Terminal' } } },
+    { rowId: 'tools', moduleName: '@internal/manager/tools', entryId: 'tools-live' },
+    { rowId: 'other', moduleName: '@internal/manager/tools', entryId: 'other-live' },
+    { rowId: 'plain', moduleName: 'plain', meta: { title: '' } },
+    { rowId: 'last', moduleName: 'last', meta: { error: 'bad manifest' } },
+  ]
+  const hidden = { name: '@deepseek-ai/dsh-base', enabled: true, rows }
+  const write = t.mock.fn()
+  const page = setup(t, () => success(hidden, managed), async () => success(
+    { entryId: 'shell-live', enabled: true, fiberPhase: 'active' },
+    { entryId: 'tools-live', enabled: false },
+    { entryId: 'other-live', enabled: true, fiberPhase: 'failed' },
+  ), { setPluginEnabled: write, setBundleEnabled: write })
+  await page.render()
+  const filters = page.find('dsh-search-filters')[0].findAllByType('button')
+  assert.deepEqual(filters.map(button => button.props['data-search-filter']), ['all', 'enabled', 'disabled', 'notInstalled', 'hidden'])
+  assert.equal(page.filter('hidden').children, '已隐藏')
+  assert.deepEqual(page.results().map(result => result['data-plugin-search-result']), ['item:shell', managed.name])
+  await page.select('hidden')
+  assert.equal(page.filter('hidden')['aria-pressed'], true)
+  assert.match(page.status(), /共 1 项.*内部包仅供查看/)
+  assert.deepEqual(page.find('dps-title').map(node => node.children.join('')), [hidden.name, '终端', rows[1].moduleName, rows[2].moduleName])
+  assert.deepEqual(page.find('dps-identifier').map(node => node.children.join('')), ['internal-shell · shell', 'tools', 'other'])
+  assert.deepEqual(page.find('dsh-plugin-phase').map(node => [node.props['data-phase'], node.children.at(-1)]), [
+    ['done', '已启用'], ['done', 'rowPhaseActive'], ['idle', 'partOff'], ['error', 'rowPhaseFailed'],
+  ])
+  const checkStatic = () => {
+    assert.deepEqual(page.results(), [])
+    assert.deepEqual(page.switches(), [])
+    assert.deepEqual(page.find('dps-open'), [])
+    assert.deepEqual(page.find('dps-key'), [])
+    for (const row of [...page.find('dps-parent'), ...page.find('dps-member')]) {
+      assert.deepEqual(row.findAll(node => node.type === 'button' || node.type === 'a' || node.props.onClick
+        || node.props.onKeyDown || node.props.tabIndex !== undefined || node.props.role === 'button'), [])
+    }
+  }
+  checkStatic()
+  const more = () => page.find('dps-more')[0].props
+  assert.equal(more()['aria-label'], `再显示 2 个成员 · ${hidden.name}`)
+  assert.equal(page.find('dps-match-count')[0].children.join(''), '包内成员 · 5')
+  await act(async () => more().onClick())
+  assert.equal(more()['aria-expanded'], true)
+  assert.equal(more()['aria-label'], `versionsCollapse · ${hidden.name}`)
+  assert.equal(page.find('dps-member').length, 5)
+  checkStatic()
+  await act(async () => more().onClick())
+  assert.equal(page.find('dps-member').length, 3)
+  await page.key('Enter')
+  await page.type('Terminal')
+  assert.deepEqual(page.find('dsh-search-mark').map(node => node.children.join('')), ['Terminal'])
+  assert.equal(page.find('dps-member').length, 1)
+  assert.equal(page.find('dps-match-count')[0].children.join(''), '匹配到 1 个成员')
+  checkStatic()
+  for (const key of ['ArrowDown', 'ArrowUp', 'Enter']) {
+    page.input().onKeyDown({ key, nativeEvent: {}, preventDefault: () => assert.fail(`intercepted ${key}`) })
+  }
+  assert.deepEqual(page.opened, [])
+  assert.equal(write.mock.callCount(), 0)
+  await page.select('all')
+  assert.equal(page.input().value, 'Terminal')
+  await page.key('Enter')
+  assert.deepEqual(page.opened, [['item', 'shell']])
+  assert.equal(page.reads(), 1)
+})
+
+test('Hidden keeps unknown members during retries and never suggests All for an absent internal package', async t => {
+  const hidden = { ...managed, name: '@deepseek-ai/dsh-web-app', listedByDefault: false, installed: false }
+  let attempts = 0
+  const page = setup(t, () => success(hidden), async () => ++attempts === 1 ? { ok: false }
+    : success({ entryId: 'inventory-entry', enabled: true, fiberPhase: 'pending' }))
+  await page.render(true, false)
+  await page.type('reload')
+  await page.select('hidden')
+  assert.equal(page.find('dps-member').length, 1)
+  assert.equal(page.find('dsh-plugin-phase').length, 1)
+  assert.doesNotMatch(page.status(), /refreshError|无法读取/)
+  await page.render(true, true)
+  assert.match(page.status(), /refreshError/)
+  await page.retry()
+  assert.equal(page.input().value, 'reload')
+  assert.equal(page.find('dsh-plugin-phase')[1].children.at(-1), 'rowPhasePending')
+  assert.deepEqual(page.switches(), [])
+  await page.type('absent-entry')
+  assert.equal(page.status(), '没有匹配的隐藏包。')
+  assert.deepEqual(page.find('dps-result'), [])
+  await page.key('Escape')
+  assert.equal(page.filter('hidden')['aria-pressed'], true)
+  assert.equal(page.find('dps-member').length, 1)
+  await page.render(false)
+  assert.deepEqual(page.find('dps-result'), [])
+  assert.match(page.status(), /无权查看/)
 })

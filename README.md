@@ -18,6 +18,8 @@ Expanding a list or using a switch keeps you on the Search tab.
 Choose **Enabled**, **Disabled** or **Not installed** with or without a query.
 Clearing the query keeps the filter. **All** keeps your query and includes built-in settings.
 **Not installed** lists packages available to install from the plugin manager.
+Choose **Hidden** to browse the internal bundles DSH hides from the plugin manager.
+You can search and expand their components. These results are read-only and have no detail pages.
 Search runs locally and does not query the marketplace.
 
 By default, **Search** comes first and keeps your default tab unchanged.

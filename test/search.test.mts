@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { HIDDEN_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { builtInItems, createSearch, fuzzySource, listedBundles } from '../lib/client/search.js'
 import { describeMatch } from '../lib/search-match.js'
 
@@ -180,4 +181,71 @@ test('visibility matches the Web plugin manager for disabled, restricted, active
     { ...atlas, name: '@deepseek-ai/dsh-base' }, { ...atlas, name: '@deepseek-ai/dsh-office-frame-forwarding-bundle' }]
   assert.deepEqual(listedBundles(bundles, new Set()), [atlas, broken])
   assert.deepEqual(listedBundles(bundles, new Set(['live'])), [atlas, optional, broken])
+})
+
+test('Hidden only lists inventory entries named by DSH, independently of installation, visibility or activation', () => {
+  const internal = [...HIDDEN_BUNDLES].map((name, i) => ({
+    name, rows: [], listedByDefault: false, official: false, installed: i % 2 === 0,
+    enabled: i % 3 === 0, availability: i % 3 === 2 ? 'missing' : 'installation',
+  }))
+  const others = [atlas, { ...atlas, name: '@deepseek-ai/dsh-base-tools' },
+    { ...atlas, name: '@deepseek-ai/dsh-office-frame-forwarding-bundle' },
+    { name: 'unlisted', listedByDefault: false, official: true, rows: [] }]
+  const find = createSearch([...internal, ...others], [{ id: 'shell', label: 'Terminal' }], 'en')
+  assert.deepEqual(find('', 'hidden').results.map(({ target }) => target.bundle), internal)
+  for (const filter of ['all', 'enabled', 'disabled', 'notInstalled']) {
+    assert.ok(find('', filter).results.every(({ target }) => !HIDDEN_BUNDLES.has(target.bundle?.name)))
+  }
+  assert.deepEqual(createSearch(others, [], 'en')('', 'hidden'), { results: [], incomplete: false })
+  assert.deepEqual(find('Terminal', 'hidden').results, [])
+})
+
+test('hidden manifests retain their own rows, full module paths, aliases, translated metadata and unknown states', () => {
+  const name = '@deepseek-ai/dsh-base'
+  const rows = [
+    { rowId: 'base-root', moduleName: name },
+    { rowId: 'plain-one', moduleName: '@internal/parts/one', entryId: 'one' },
+    { rowId: 'plain-two', moduleName: '@internal/parts/two', entryId: 'two' },
+    { rowId: 'unnamed', moduleName: '', meta: { title: '  ' } },
+    { rowId: 'shell', moduleName: 'built-in-shell', meta: { title: { en: 'Terminal', zh: '终端' } } },
+    { ...atlas.rows[1], moduleName: '@miorin/dsh-session-rewind' },
+  ]
+  const hidden = { name, rows, enabled: true, meta: { title: { zh: '核心模块', en: 'Core Modules' } } }
+  const items = builtInItems([{ id: 'shell', label: '运行命令' }], [hidden])
+  const find = createSearch([hidden, simple], items, 'zh', [
+    { entryId: 'one', enabled: true, fiberPhase: 'failed' }, { entryId: 'two', enabled: false },
+  ])
+  for (const query of ['', name, '核心模块', 'Core Modules']) {
+    const { results, incomplete } = find(query, 'hidden')
+    assert.equal(incomplete, false)
+    assert.equal(results.length, 1)
+    assert.equal(results[0].target.kind, 'hidden')
+    assert.deepEqual(results[0].members.map(member => member.rowId), rows.map(row => row.rowId))
+  }
+  const members = find('', 'hidden').results[0].members
+  assert.deepEqual(members.map(member => member.title), [name, '@internal/parts/one', '@internal/parts/two', 'unnamed', '终端', '本地重载'])
+  assert.deepEqual(members.map(member => member.state), [undefined, 'enabled', 'disabled', undefined, undefined, undefined])
+  assert.equal(members[1].phase, 'failed')
+  for (const query of ['撤回消息', '重新安装', 'local-restore', 'Local Reload']) {
+    assert.deepEqual(find(query, 'hidden').results[0].members.map(member => member.rowId), ['local-restore'])
+    for (const filter of ['all', 'enabled', 'disabled', 'notInstalled']) {
+      assert.deepEqual(find(query, filter), { results: [], incomplete: false })
+    }
+  }
+  assert.deepEqual(find('Terminal', 'all').results.map(({ target }) => target.item.id), ['shell'])
+  assert.deepEqual(find('Terminal', 'hidden').results[0].members.map(member => member.rowId), ['shell'])
+  assert.deepEqual(find('Terminal', 'enabled').results, [])
+})
+
+test('a package-only hidden hit lets the reader inspect its contents without widening member matches', () => {
+  const desktop = { name: '@deepseek-ai/dsh-desktop-host', enabled: true, rows: [
+    { rowId: 'remote-config', moduleName: '@deepseek-ai/dsh-remote-config' },
+    { rowId: 'extra', moduleName: 'other' },
+  ] }
+  const find = createSearch([desktop, { ...desktop, name: 'desktop-host-tools', installed: true }], [], 'en')
+  const inspect = (query, filter = 'hidden') => find(query, filter).results[0].members.map(member => member.rowId)
+  assert.deepEqual(inspect('desktop-host'), ['remote-config', 'extra'])
+  assert.deepEqual(inspect('remote-config'), ['remote-config'])
+  assert.deepEqual(inspect('deepseek'), ['remote-config'])
+  assert.deepEqual(inspect('desktop-host', 'enabled'), [])
 })

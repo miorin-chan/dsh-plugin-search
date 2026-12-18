@@ -15,9 +15,7 @@ import { usePluginSwitches } from './plugin-switches.js'
 import { registerPluginTab } from './plugin-tab.js'
 import { ResultRow } from './results.js'
 import { useReasonLabel } from './search-evidence.js'
-import { SearchFilters } from './search-filters.js'
-import { builtInItems, createSearch, listedBundles, type Result } from '../lib/client/search.js'
-import type { SearchFilter } from '../lib/search-state.js'
+import { builtInItems, createSearch, FILTERS, type Result, type SearchFilter } from '../lib/client/search.js'
 import { CSS } from './styles.js'
 
 const NS = 'dsh-plugin-search'
@@ -111,14 +109,15 @@ export function apply(ctx: Context): void {
       const items = ctx.slots.entries('plugins.item').flatMap(({ options: { id, label } }) =>
         id ? [{ id, label: (typeof label === 'function' ? label() : label) || id }] : [])
       const { bundles, plugins } = inventory
-      const enabled = new Set(plugins.filter(row => row.enabled).map(row => row.entryId))
-      return createSearch(listedBundles(bundles, enabled), builtInItems(items, bundles), ctx.locale.getSnapshot().active, plugins)
+      return createSearch(bundles, builtInItems(items, bundles), ctx.locale.getSnapshot().active, plugins)
     }, [canRead, inventory, version, language])
     const { results, incomplete } = useMemo(
       () => search?.(query, filter) ?? { results: [], incomplete: false }, [search, query, filter],
     )
     const reasonLabel = useReasonLabel(ctx.locale.getSnapshot().active, t)
     const filtering = query.trim() !== '' || filter !== 'all'
+    const hidden = filter === 'hidden'
+    const canOpenFirst = !hidden && filtering && results.length > 0
 
     function select(value: SearchFilter) {
       lastFilter = value
@@ -134,7 +133,7 @@ export function apply(ctx: Context): void {
     }
     function open({ target }: Result) {
       if (target.kind === 'item') ctx.pluginNavigation.openItem(target.item.id)
-      else openPackage(target.bundle.name)
+      else if (target.kind === 'bundle') openPackage(target.bundle.name)
     }
     function onKey(event: KeyboardEvent<HTMLElement>, position: number) {
       if (event.nativeEvent.isComposing || event.keyCode === 229) return
@@ -143,10 +142,10 @@ export function apply(ctx: Context): void {
         event.preventDefault()
         event.stopPropagation()
         clear()
-      } else if (event.key === 'Enter' && position === -1 && filtering && results.length) {
+      } else if (event.key === 'Enter' && position === -1 && canOpenFirst) {
         event.preventDefault()
         open(results[0])
-      } else if (event.key === 'ArrowDown' || (event.key === 'ArrowUp' && position >= 0)) {
+      } else if (!hidden && (event.key === 'ArrowDown' || (event.key === 'ArrowUp' && position >= 0))) {
         const next = position + (event.key === 'ArrowDown' ? 1 : -1)
         const button = list.current?.children[next]?.querySelector<HTMLButtonElement>('[data-plugin-search-result]')
         event.preventDefault()
@@ -157,11 +156,13 @@ export function apply(ctx: Context): void {
 
     if (!canRead) return <p role="status">{t('denied')}</p>
     const retryRows = inventory.status === 'ready' && inventory.rowsFailed && (incomplete ||
-      results.some(({ target, members }) => target.kind === 'bundle' && target.state === 'enabled' && members.length > 0))
+      results.some(({ target, members }) => target.kind !== 'item' && target.state === 'enabled' && members.length > 0))
+    const hint = hidden && results.length > 0 ? t('hiddenHint') : ''
     const warning = incomplete ? t('stateUnavailable') : retryRows ? manager('refreshError') : ''
     const status = inventory.status !== 'ready' ? manager(inventory.status)
       : results.length ? t('count', { count: String(results.length) })
       : incomplete ? ''
+      : hidden ? t('noHiddenResults')
       : filter !== 'all' ? t('noFilteredResults')
       : filtering ? t('empty') : manager('empty')
     return <section className="dsh-plugin-search" aria-label={t('tab')}>
@@ -176,10 +177,13 @@ export function apply(ctx: Context): void {
           icon={<IconCloseFillRegular size={16} />} />}
       </div>
       <div className="dps-meta">
-        <SearchFilters value={filter} onChange={select} t={t} />
-        <span role="status" aria-atomic="true">{[status, warning].filter(Boolean).join(' · ')}</span>
+        <div className="dsh-search-filters" role="group" aria-label={t('stateFilter')}>
+          {FILTERS.map(value => <Button key={value} variant="ghost" size="sm" data-search-filter={value}
+            aria-pressed={filter === value} onClick={() => select(value)}>{t(value)}</Button>)}
+        </div>
+        <span role="status" aria-atomic="true">{[status, hint, warning].filter(Boolean).join(' · ')}</span>
         {(inventory.status === 'error' || retryRows) && <Button size="sm" variant="outline" onClick={retry}>{manager('retry')}</Button>}
-        {filtering && results.length > 0 && <span className="dps-key">{t('enter')}</span>}
+        {canOpenFirst && <span className="dps-key">{t('enter')}</span>}
       </div>
       <ul id={listId} ref={list} className="dps-list">
         {results.map((result, index) => {

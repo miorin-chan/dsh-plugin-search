@@ -6,12 +6,16 @@ import { buildMemberOutlineItems, type AggregateMemberRowItem } from '@miorin/ds
 import { DESKTOP_ONLY_BUNDLES, HIDDEN_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { TextSearchIndex, type SearchKeys } from '@deepseek-ai/dsh-util-text-search'
 import { aliasesFor, canSplit, combine, fields, matchParts, searchTerms, type Match, type Source } from '../search-match.js'
-import { memberState, type SearchFilter, type SearchState } from '../search-state.js'
+import { memberState, SEARCH_FILTERS, type SearchState } from '../search-state.js'
 
+// Hidden is a separate inventory view, independent of a bundle's activation state.
+export const FILTERS = [...SEARCH_FILTERS, 'hidden'] as const
+export type SearchFilter = typeof FILTERS[number]
 type BuiltIn = OfficialItem & Pick<BundleInfo['rows'][number], 'meta'>
-export type Target = { kind: 'bundle'; bundle: BundleInfo; state?: SearchState } | { kind: 'item'; item: BuiltIn }
+export type Target = { kind: 'bundle' | 'hidden'; bundle: BundleInfo; state?: SearchState } | { kind: 'item'; item: BuiltIn }
 type Member = Pick<AggregateMemberRowItem, 'rowId' | 'moduleName' | 'title' | 'description' | 'icon' | 'metaError'> & {
   readonly state?: SearchState
+  readonly phase?: PluginInfo['fiberPhase']
   readonly failed: boolean
 }
 
@@ -48,23 +52,26 @@ export function listedBundles(bundles: readonly BundleInfo[], enabledRows: Reado
 /** Host-supplied bundles can be switched without an explicit installation in the profile. */
 function bundleState(bundle: BundleInfo): SearchState | undefined {
   if (bundle.availability === 'missing') return bundle.installed ? undefined : 'notInstalled'
+  if (bundle.enabled === undefined) return
   return bundle.enabled ? 'enabled' : 'disabled'
 }
 
-function memberDetails(bundle: BundleInfo, plugins: ReadonlyMap<string, PluginInfo>, language: string) {
+function memberDetails(bundle: BundleInfo, plugins: ReadonlyMap<string, PluginInfo>, language: string, hidden: boolean) {
   const parent = bundleState(bundle)
-  // A bundle can also ship a component through its own subpath. Only omit the root row.
-  const rows = bundle.rows.filter(row => row.moduleName !== bundle.name)
+  // Internal packages have no detail page. Include their own root entries and keep subpaths distinguishable.
+  const rows = bundle.rows.filter(row => hidden || row.moduleName !== bundle.name)
+    .map(row => row.moduleName?.trim() ? row : { ...row, moduleName: row.rowId })
   if (!rows.length) return new Map<string, Member>()
   const packages = new Set(rows.map(({ moduleName }) =>
     moduleName.split('/').slice(0, moduleName.startsWith('@') ? 2 : 1).join('/')))
   // Atlas resolves display metadata. Use the same live inventory as the switches for state.
   const items = buildMemberOutlineItems([{ name: bundle.name, rows }], [], bundle.name, [...packages], [], language)
-  return new Map<string, Member>(items.map(({ entryId, rowId, moduleName, title, description, icon, metaError }) => {
+  return new Map<string, Member>(items.map(({ entryId, rowId, moduleName, member, title, description, icon, metaError }) => {
     const live = entryId ? plugins.get(entryId) : undefined
     return [rowId, {
-      rowId, moduleName, title, description, icon, metaError,
-      state: memberState(parent, live?.enabled), failed: live?.fiberPhase === 'failed',
+      rowId, moduleName, description, icon, metaError,
+      title: hidden && (title === member || !title.trim()) ? moduleName : title,
+      state: memberState(parent, live?.enabled), phase: live?.fiberPhase, failed: live?.fiberPhase === 'failed',
     }]
   }))
 }
@@ -84,11 +91,10 @@ export function fuzzySource(sources: readonly Source[], term: string) {
   return new TextSearchIndex(names, source => ({ fuzzy: [source.text] })).search(term)[0]
 }
 
-/** Rank each hit independently, then show each destination once, in best-hit order. */
-export function createSearch(
-  bundles: readonly BundleInfo[], items: readonly BuiltIn[], language: string, plugins: readonly PluginInfo[] = [],
+function buildIndex(
+  kind: 'bundle' | 'hidden', bundles: readonly BundleInfo[], items: readonly BuiltIn[],
+  language: string, live: ReadonlyMap<string, PluginInfo>,
 ) {
-  const live = new Map<string, PluginInfo>(plugins.map(entry => [entry.entryId, entry]))
   const candidates: Candidate[] = items.map(item => ({
     target: { kind: 'item', item },
     sources: [
@@ -97,7 +103,7 @@ export function createSearch(
     ],
   }))
   for (const bundle of bundles) {
-    const target: Target = { kind: 'bundle', bundle, state: bundleState(bundle) }
+    const target: Target = { kind, bundle, state: bundleState(bundle) }
     candidates.push({
       target,
       sources: [
@@ -105,7 +111,7 @@ export function createSearch(
         ...fields('description', bundle.description), ...aliasesFor(bundle.name), ...fields('identifier', bundle.name),
       ],
     })
-    const members = memberDetails(bundle, live, language)
+    const members = memberDetails(bundle, live, language, kind === 'hidden')
     for (const row of bundle.rows) {
       candidates.push({
         target,
@@ -117,8 +123,22 @@ export function createSearch(
       })
     }
   }
-  const index = new TextSearchIndex(candidates, searchKeys)
+  return { candidates, index: new TextSearchIndex(candidates, searchKeys) }
+}
+
+/** Rank each hit independently, then show each package or setting once, in best-hit order. */
+export function createSearch(
+  bundles: readonly BundleInfo[], items: readonly BuiltIn[], language: string, plugins: readonly PluginInfo[] = [],
+) {
+  const live = new Map<string, PluginInfo>(plugins.map(entry => [entry.entryId, entry]))
+  const enabled = new Set(plugins.filter(row => row.enabled).map(row => row.entryId))
+  const listed = buildIndex('bundle', listedBundles(bundles, enabled), items, language, live)
+  // Keep large internal manifests out of ordinary searches, including exact names and split-phrase matches.
+  let hidden: ReturnType<typeof buildIndex> | undefined
   return (query: string, filter: SearchFilter = 'all') => {
+    const { candidates, index } = filter === 'hidden'
+      ? hidden ??= buildIndex('hidden', bundles.filter(bundle => HIDDEN_BUNDLES.has(bundle.name)), [], language, live)
+      : listed
     const showMembers = query.trim() !== '' || filter !== 'all'
     const terms = searchTerms(query)
     const hits = index.search(query)
@@ -135,11 +155,12 @@ export function createSearch(
     const scoped = new Map<Target, Match>()
     if (filter !== 'all' && terms.length) {
       const name = terms.join('')
+      // A hidden package has no detail page to visit when only its heading matches.
+      const memberHits = filter === 'hidden' ? new Set([...ranked].filter(hit => hit.member).map(hit => hit.target)) : undefined
       for (const { target, member, sources } of ranked) {
-        if (!member && target.kind === 'bundle' && sources.some(source =>
-          (source.kind === 'title' || source.kind === 'identifier') && source.key === name)) {
-          scoped.set(target, { sources, terms })
-        }
+        if (member || target.kind === 'item') continue
+        const exact = sources.some(source => (source.kind === 'title' || source.kind === 'identifier') && source.key === name)
+        if (exact || (memberHits && !memberHits.has(target))) scoped.set(target, { sources, terms })
       }
       if (scoped.size) {
         for (const candidate of candidates) if (candidate.member && scoped.has(candidate.target)) ranked.add(candidate)
@@ -148,7 +169,7 @@ export function createSearch(
     let incomplete = false
     const grouped = new Map<Target, Result>()
     for (const { target, member, sources } of ranked) {
-      if (filter !== 'all') {
+      if (filter !== 'all' && filter !== 'hidden') {
         if (target.kind === 'item') continue
         if (member && !member.state && target.state === 'enabled' && filter !== 'notInstalled') incomplete = true
         if ((member ? member.state : target.state) !== filter) continue

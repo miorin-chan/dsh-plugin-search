@@ -1,12 +1,11 @@
 import type { LocaleRuntime, TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import {
   Button, PluginArtworkDefault, PluginArtworkLoop,
-  PluginArtworkSearch, PluginArtworkSubagent, PluginArtworkTerminal, Tag,
+  PluginArtworkSearch, PluginArtworkSubagent, PluginArtworkTerminal, StateDot, Tag, type StateDotState,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useId, useState, type FocusEvent, type KeyboardEventHandler, type ReactNode } from 'react'
-import { fuzzySource, type Result } from '../lib/client/search.js'
+import { fuzzySource, type Result, type SearchFilter } from '../lib/client/search.js'
 import { describeMatch, type Match } from '../lib/search-match.js'
-import type { SearchFilter } from '../lib/search-state.js'
 import type { PluginSwitches } from './plugin-switches.js'
 import { marked, MatchReasons, type ReasonLabel } from './search-evidence.js'
 
@@ -38,10 +37,12 @@ function Artwork({ src, item, size }: { src?: string; item?: string; size: numbe
   return size === 15 ? <PluginArtworkSubagent size={size} /> : <PluginArtworkDefault size={size} />
 }
 
-function Summary({ title, description, hit, reasonLabel, badge, version }: {
+function Summary({ title, description, hit, reasonLabel, badge, version, identifiers }: {
   title: string; description?: string; hit: Match; reasonLabel: ReasonLabel; badge?: ReactNode; version?: string
+  identifiers?: string[]
 }) {
   const match = describeMatch(hit, title, description, hit.sources.length ? fuzzySource : undefined)
+  const ids = identifiers?.filter(id => id !== title && !match.reasons.some(reason => reason.text === id))
   return <span className="dps-copy">
     <span className="dps-heading">
       <span className="dps-title">{marked(title, match.title)}</span>
@@ -49,8 +50,26 @@ function Summary({ title, description, hit, reasonLabel, badge, version }: {
       {badge}
     </span>
     {description && <span className="dps-description">{marked(description, match.description)}</span>}
+    {ids?.length ? <span className="dps-identifier">{ids.join(' · ')}</span> : null}
     <MatchReasons reasons={match.reasons} label={reasonLabel} />
   </span>
+}
+
+function phase(dot: StateDotState, label: string) {
+  return <span className="dsh-plugin-phase" data-phase={dot}><StateDot state={dot} />{label}</span>
+}
+
+function memberPhase(member: Result['members'][number], manager: RowProps['manager']) {
+  if (member.state === 'disabled') return phase('idle', manager('partOff'))
+  if (member.state !== 'enabled') return null
+  switch (member.phase) {
+    case 'active': return phase('done', manager('rowPhaseActive'))
+    case 'pending': return phase('idle', manager('rowPhasePending'))
+    case 'failed': return phase('error', manager('rowPhaseFailed'))
+    case 'loading': return phase('ongoing', manager('rowPhaseLoading'))
+    case 'unloading': return phase('ongoing', manager('rowPhaseUnloading'))
+    default: return phase('idle', manager('rowStateIdle'))
+  }
 }
 
 // The focus ring also surrounds the switch, which can wrap below the button on narrow screens.
@@ -64,41 +83,57 @@ export function ResultRow(props: RowProps) {
   const selection = `${props.filter}/${props.query}`
   const expanded = expandedFor === selection
   const memberList = useId()
-  const pkg = target.kind === 'bundle' ? target.bundle : undefined
+  const hidden = target.kind === 'hidden'
+  const pkg = target.kind !== 'item' ? target.bundle : undefined
   const item = target.kind === 'item' ? target.item : undefined
-  const title = item?.label || (pkg?.meta?.title && resolveText(pkg.meta.title)) || id
+  const title = item?.label || (pkg?.meta?.title && resolveText(pkg.meta.title).trim()) || id
   const meta = item?.meta ?? pkg?.meta
   const description = (meta?.description && resolveText(meta.description)) || (item ? manager('basicTitle') : pkg?.description)
   const visible = expanded ? members : members.slice(0, PREVIEW_COUNT)
+  const memberLabel = hidden && !members.some(member => member.terms.length) ? 'bundleMembers' : 'members'
+  const moreLabel = members.length <= PREVIEW_COUNT ? undefined
+    : expanded ? manager('versionsCollapse') : t('more', { count: String(members.length - PREVIEW_COUNT) })
   const missing = pkg?.availability === 'missing'
+  function content(children: ReactNode, resultId?: string) {
+    if (hidden) return <div className="dps-static">{children}</div>
+    return <button type="button" data-plugin-search-result={resultId} className="dps-open"
+      onFocus={resultId ? revealCard : undefined} onClick={onOpen} onKeyDown={onKey}>{children}</button>
+  }
+  const bundleStatus = !hidden ? switches.bundle(pkg, title)
+    : missing ? null
+    : target.bundle.error ? phase('error', manager('statusProblem'))
+    : target.state === 'enabled' ? phase('done', t('enabled'))
+    : target.state === 'disabled' ? phase('idle', manager('partOff')) : null
   return <li className="dps-result">
     <div className="dps-parent">
-      <button type="button" data-plugin-search-result={id} className="dps-open"
-        onFocus={revealCard} onClick={onOpen} onKeyDown={onKey}>
+      {content(<>
         <span className="dps-art" aria-hidden="true"><Artwork src={meta?.icon} item={item?.id} size={36} /></span>
         <Summary title={title} description={description} hit={heading} reasonLabel={reasonLabel}
+          identifiers={hidden ? [id] : undefined}
           version={pkg?.version && props.query.trim() ? manager('versionTag', { version: pkg.version }) : undefined}
           badge={missing && <Tag>{pkg.installed ? manager('statusMissingFiles') : t('notInstalled')}</Tag>} />
-      </button>
-      {switches.bundle(pkg, title)}
+      </>, id)}
+      {bundleStatus}
     </div>
     {visible.length > 0 && <div className="dps-members" id={memberList}>
-      <span className="dps-match-count">{t('members', { count: String(members.length) })}</span>
+      <span className="dps-match-count">{t(memberLabel, { count: String(members.length) })}</span>
       {visible.map(member => {
-        const toggle = switches.row(pkg, member.rowId, member.title)
+        const status = hidden ? memberPhase(member, manager) : switches.row(pkg, member.rowId, member.title)
         return <div className="dps-member" key={member.rowId}>
-          <button type="button" className="dps-open" onClick={onOpen} onKeyDown={onKey}>
+          {content(<>
             <span className="dps-art" aria-hidden="true"><Artwork src={member.icon} size={15} /></span>
             <Summary title={member.title} description={member.description} hit={member} reasonLabel={reasonLabel}
-              badge={(member.metaError || (!toggle && member.failed)) && <Tag tone="warning">{manager('statusProblem')}</Tag>} />
-          </button>
-          {toggle}
+              identifiers={hidden ? [...new Set([member.moduleName, member.rowId])] : undefined}
+              badge={(member.metaError || (!status && member.failed)) && <Tag tone="warning">{manager('statusProblem')}</Tag>} />
+          </>)}
+          {status}
         </div>
       })}
     </div>}
-    {members.length > PREVIEW_COUNT && <Button size="sm" className="dps-more" aria-controls={memberList}
+    {moreLabel && <Button size="sm" className="dps-more" aria-controls={memberList}
+      aria-label={hidden ? `${moreLabel} · ${title}` : undefined}
       aria-expanded={expanded} onKeyDown={onKey} onClick={() => setExpandedFor(expanded ? undefined : selection)}>
-      {expanded ? manager('versionsCollapse') : t('more', { count: String(members.length - PREVIEW_COUNT) })}
+      {moreLabel}
     </Button>}
   </li>
 }
