@@ -2,6 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 import type { BundleInfo, PluginInfo } from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-connection/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { PluginTabProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -10,10 +11,10 @@ import type {} from '@deepseek-ai/dsh-plugin-manager/types'
 import { Button, IconCloseFillRegular, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { LABELS } from './labels.js'
+import { registerPluginTab } from './plugin-tab.js'
 import { ResultRow, highlightTerms } from './results.js'
 import { builtInItems, createSearch, listedBundles, type Result } from './search.js'
 import { CSS } from './styles.js'
-import { focusSearchOnOpen, TabOrder } from './tab-order.js'
 
 const NS = 'dsh-plugin-search'
 export const inject = ['locale', 'slots', 'remote', 'remote.pluginManager', 'pluginNavigation']
@@ -27,6 +28,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 type TabProps = PluginTabProps & Pick<PropsRuntime<'plugins.tab'>, 'useRemoteAccess'>
 type Inventory = { status: 'loading' | 'error' }
   | { status: 'ready'; bundles: readonly BundleInfo[]; plugins: readonly PluginInfo[] }
+
+/** Leave keyboard navigation on the tab strip until the user tabs into the field. */
+function focusSearchOnOpen(): boolean {
+  return !globalThis.matchMedia?.('(pointer: coarse)').matches
+    && !globalThis.document?.activeElement?.matches(`button[role="tab"][id$="-${NS}"]:focus-visible`)
+}
 
 async function readBundles(ctx: Context, canReadRows: boolean): Promise<Inventory> {
   const manager = ctx.remote.pluginManager
@@ -156,10 +163,5 @@ export function apply(ctx: Context): void {
     </section>
   }
 
-  ctx.effect(() => ctx.slots.inject('plugins.tab', () => ctx.slots.register({
-    name: 'plugins.tab', id: NS, order: -1000, label: () => t('tab'),
-  }, SearchTab)), `${NS}: tab`)
-  ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-    name: 'shell.overlay', id: NS,
-  }, TabOrder)), `${NS}: tab order`)
+  registerPluginTab(ctx, { id: NS, label: () => t('tab'), Panel: SearchTab })
 }

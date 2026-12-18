@@ -1,53 +1,152 @@
-import type { PanelInfo } from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { useEffect } from 'react'
+// Shared by independent bundles via tools/dsh-plugin-ts/sync-template.mts.
+import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 
-// DSH 0.3.0-rc.4 PluginManagerPage always prepends Installed to contributed tabs.
-// Scope the swap to the exact two neighbours in its SegmentedTabs. Leave the DOM and
-// tab ids intact for the host and the sidebar landing preference. A new layout opts out.
-const installed = 'button[role="tab"][id$="-installed"]'
-const search = 'button[role="tab"][id$="-dsh-plugin-search"]'
+// DSH 0.3.0-rc.4, dsh-client-ui-layout's root slot and panel selector.
+declare module '@deepseek-ai/dsh-client-ui-slots' {
+  interface SlotMap {
+    'shell.overlay': { kind: 'list'; scope: 'root' }
+  }
+}
+type PanelProps = { usePanelInfo: (select: (panel: { activePanelId: string | null }) => boolean) => boolean }
+
+export const beforeInstalled: ReadonlyMap<string, number> = new Map([
+  ['dsh-plugin-search', -1000],
+  ['dsh-atlas-atlas', -900],
+  ['dsh-atlas-dev', -800],
+])
+
+// PluginManagerPage prepends Installed. SegmentedTabs uses equal columns, an absolute
+// indicator and DOM indices. Only adapt that exact structure, including the live ids.
+const body = '[data-plugin-panel] [data-plugin-body]'
+const header = `${body} [data-plugin-header-part="tabs"]`
 const indicator = 'span[aria-hidden="true"]:first-child'
-const strip = `[data-plugin-panel] [data-plugin-header-part="tabs"] [role="tablist"]:has(> ${indicator} + ${installed} + ${search})`
-// A negative grid order would otherwise paint the label under the sliding background.
-const css = `
-${strip} { reading-flow: grid-rows; isolation: isolate; }
-${strip} > ${search} { order: -1; z-index: 1; }
-${strip}:has(> ${installed}[aria-selected="true"]) > ${indicator} { transform: translateX(100%) !important; }
-${strip}:has(> ${search}[aria-selected="true"]) > ${indicator} { transform: translateX(0) !important; }
-`
+const button = 'button[role="tab"]'
 
-/** The native key handler indexes DOM order. Move focus and activate the same buttons in display order. */
-function moveTab(event: KeyboardEvent) {
+function layout(ids: string[]) {
+  // The registry already sorted the entries by their order values.
+  const leading = ids.filter(id => beforeInstalled.has(id))
+  if (!leading.length || ids.some(id => !id) || new Set(ids).size !== ids.length) return
+  const display = [...leading, ...ids.filter(id => !leading.includes(id))]
+  const indices = display.map(id => ids.indexOf(id))
+  const buttons = ids.map(id => `${button}[id$="-${CSS.escape(id)}"]`)
+  const children = `${indicator} + ${buttons.join(' + ')}:last-child`
+  const wrapper = `${header}:has(> [role="tablist"] > ${children})`
+  const strip = `${header} > [role="tablist"]:has(> ${children})`
+  const rules = indices.map((original, position) => {
+    const tab = `${button}:nth-child(${original + 2})`
+    return `${strip} > ${tab} { order: ${position}; }
+      ${strip}:has(> ${tab}[aria-selected="true"]) > ${indicator} { transform: translateX(${position * 100}%) !important; }`
+  })
+  const css = `
+    ${wrapper} { max-width: 100%; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+    ${strip} { reading-flow: grid-rows; flex: none; width: max-content; }
+    ${strip} > ${button} { white-space: nowrap; }
+    @container (width < 600px) {
+      ${strip} > ${button} { padding-inline: 4px; font-size: 13px; }
+    }
+    /* Each compact three-character label takes 3 × 13px plus 8px of padding. */
+    @container (width < ${47 * ids.length + 4}px) {
+      ${strip} > ${button} { padding-inline: 1.5px; font-size: 12px; }
+    }
+    ${rules.join('\n')}
+  `
+  return { strip, indices, css }
+}
+
+// Longer translations can overflow. Selecting a saved tab or returning from a
+// detail does not focus its button. Move only the horizontal scroll position,
+// and only when selection or available width changes, never on a user's swipe.
+function keepSelectionVisible(strip: string) {
+  const page = document.querySelector(body)
+  if (!page) return
+  let list: HTMLElement | null = null
+  function reveal() {
+    const viewport = list?.parentElement
+    if (!viewport || viewport.scrollWidth <= viewport.clientWidth) return
+    const active = list?.querySelector(`${button}[aria-selected="true"]`)
+    if (!active) return
+    const bounds = viewport.getBoundingClientRect()
+    const rect = active.getBoundingClientRect()
+    if (rect.left < bounds.left + 2 || rect.right > bounds.right - 2) {
+      viewport.scrollLeft += rect.x + rect.width / 2 - bounds.x - bounds.width / 2
+    }
+  }
+  const resize = new ResizeObserver(reveal)
+  const selection = new MutationObserver(reveal)
+  function connect() {
+    const next = page?.querySelector<HTMLElement>(strip) ?? null
+    if (next === list) return
+    selection.disconnect()
+    resize.disconnect()
+    list = next
+    if (!list?.parentElement) return
+    selection.observe(list, { subtree: true, attributeFilter: ['aria-selected'] })
+    resize.observe(list)
+    resize.observe(list.parentElement)
+  }
+  // PluginManagerPage removes and restores the header on detail navigation.
+  const headerChanges = new MutationObserver(connect)
+  headerChanges.observe(page, { childList: true })
+  connect()
+  return () => {
+    headerChanges.disconnect()
+    selection.disconnect()
+    resize.disconnect()
+  }
+}
+
+function moveTab(event: KeyboardEvent, { strip, indices }: NonNullable<ReturnType<typeof layout>>) {
   if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
   const current = event.target
-  if (!(current instanceof HTMLButtonElement) || current.role !== 'tab') return
+  if (!(current instanceof HTMLButtonElement) || !current.matches(button)) return
   const list = current.parentElement
   if (!list?.matches(strip)) return
-  const [first, second, ...rest] = list.querySelectorAll<HTMLButtonElement>(':scope > button[role="tab"]')
-  const ordered = [second, first, ...rest]
-  const index = ordered.indexOf(current)
-  const next = event.key === 'Home' ? 0 : event.key === 'End' ? ordered.length - 1
-    : (index + (event.key === 'ArrowLeft' ? -1 : 1) + ordered.length) % ordered.length
+  const tabs = [...list.querySelectorAll<HTMLButtonElement>(`:scope > ${button}`)]
+  const index = indices.indexOf(tabs.indexOf(current))
+  if (index < 0) return
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? indices.length - 1
+    : (index + (event.key === 'ArrowLeft' ? -1 : 1) + indices.length) % indices.length
+  const target = tabs[indices[next]]
+  if (!target) return
   event.preventDefault()
   event.stopPropagation()
-  ordered[next].focus()
-  ordered[next].click()
+  target.focus()
+  target.click()
 }
 
-export function TabOrder({ usePanelInfo }: Pick<PropsRuntime<'shell.overlay'>, 'usePanelInfo'>) {
-  const active = usePanelInfo((info: PanelInfo) => info.activePanelId === 'plugins')
-  useEffect(() => {
-    if (!active || !CSS.supports('selector(:has(*))')) return
-    document.addEventListener('keydown', moveTab, true)
-    return () => document.removeEventListener('keydown', moveTab, true)
-  }, [active])
-  return active ? <style>{css}</style> : null
-}
+export function registerTabOrder(slots: SlotRegistry, priority: number) {
+  const subscribe = (notify: () => void) => slots.subscribe('plugins.tab', notify)
+  const version = () => slots.getVersion('plugins.tab')
 
-/** Leave keyboard navigation on the tab strip until the user tabs into the field. */
-export function focusSearchOnOpen(): boolean {
-  return !globalThis.matchMedia?.('(pointer: coarse)').matches
-    && !globalThis.document?.activeElement?.matches(`${search}:focus-visible`)
+  function Order() {
+    const revision = useSyncExternalStore(subscribe, version)
+    const plan = useMemo(() => {
+      const registered = slots.entries('plugins.tab').map(entry => entry.options.id ?? '')
+      return layout(['installed', ...registered])
+    }, [revision])
+    useEffect(() => {
+      if (!plan) return
+      const disconnect = keepSelectionVisible(plan.strip)
+      const onKey = (event: KeyboardEvent) => moveTab(event, plan)
+      document.addEventListener('keydown', onKey, true)
+      return () => {
+        document.removeEventListener('keydown', onKey, true)
+        disconnect?.()
+      }
+    }, [plan])
+    return plan ? <style>{plan.css}</style> : null
+  }
+
+  function TabOrder({ usePanelInfo }: PanelProps) {
+    const active = usePanelInfo(panel => panel.activePanelId === 'plugins')
+    return active && globalThis.CSS?.supports('selector(:has(*))') ? <Order /> : null
+  }
+
+  // Distinct priorities in one list cell let DSH render only one adapter and
+  // promote the next provider when any bundle is disabled or reloaded.
+  return slots.inject('shell.overlay', () => slots.register({
+    name: 'shell.overlay', id: 'miorin.plugin-tab-order', priority,
+  }, TabOrder))
 }

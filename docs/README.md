@@ -6,10 +6,17 @@
 ## 实现
 
 `plugins.tab` 提供搜索入口。DSH `0.3.0-rc.4` 把「已安装」固定在所有扩展页签之前。
-`shell.overlay` 仅在插件面板打开时提供局部样式，匹配原生滑块、「已安装」与「搜索」相邻的页签栏。
-适配器调整这两项的显示顺序与滑块位置，仅在该栏同步处理左右方向键与 Home、End。
-它保留原生节点、页签 ID 和默认选择，结构不匹配时沿用宿主顺序。
-离开面板或停用插件时释放资源。
+搜索、模块和开发插件独立打包[通用页签组件](../src/client/plugin-tab.tsx)和[排序实现](../src/client/tab-order.tsx)。
+搜索传入已有的搜索框与结果面板，省略面板标题。
+它们通过 `shell.overlay` 的同一 ID 和不同优先级注册，宿主每次只渲染一份，停用后由其余插件接替。
+三者全部停用时恢复宿主布局。
+
+打开插件面板时，适配器订阅 `plugins.tab` 并核对原生滑块与页签 ID 序列。
+根据实际启用项将「搜索、模块、开发」移至「已安装」前，其余页签保持相对顺序。
+同一份位置表决定网格列、原生滑块落点、左右键循环和 Home、End 的目标。
+窄屏下减小水平间距，长标签可以横向滚动，选中项在显示范围外时会自动滚入视野。
+原生节点、页签 ID、默认选择和内容区内的键盘操作均保留。
+结构不匹配时沿用宿主顺序，离开插件页时释放订阅和按键监听。
 
 打开页签、清单变动、重连或重试时读取 `pluginManager.listBundles`。
 有权限时并行调用 `pluginManager.listPlugins`，按 `entryId` 关联成员状态。
@@ -30,6 +37,7 @@
 
 在本仓运行 `pnpm install --frozen-lockfile`、`npm test`、`npm run check` 和 `npm pack --dry-run --json`。
 在工作区根目录执行 `node tools/new-dsh-plugin/cli.mts --check plugins/dsh-plugin-search`。
+与模块、开发、插件页入口管理和本地插件重载一同构建后，运行 `node tools/dsh-web-drive/verify-plugin-tabs.mts` 验证联动。
 用一次性 Web profile 分别检查独立包和聚合包，覆盖跨语言成员搜索、详情返回、空结果、窄屏和停用清理。
 升级 DSH 后，重新检查页签文字是否可见、滑块与按键顺序、默认页签和停用后的原生顺序。
 

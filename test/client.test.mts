@@ -30,6 +30,8 @@ function setup(t, read = () => success(pkg), readRows = async () => success()) {
   const opened = []
   let tab, labels, tree, overlay
   let reads = 0
+  let tabs = [id, 'dsh-local-plugin-reload']
+  let revision = 0
   function subscribe(key, fn) {
     assert.ok(!listeners.has(key))
     listeners.set(key, fn)
@@ -40,11 +42,14 @@ function setup(t, read = () => success(pkg), readRows = async () => success()) {
     remote: { $on: subscribe, pluginManager: { listBundles: () => read(++reads), listPlugins: readRows } },
     pluginNavigation: { openItem(id) { opened.push(['item', id]) } },
     slots: {
-      subscribe, getVersion: () => 0,
-      entries: () => [{ options: { id: 'shell', label: () => '运行命令' } }],
+      subscribe, getVersion: slot => slot === 'plugins.tab' ? revision : 0,
+      entries: slot => slot === 'plugins.tab' ? tabs.map(id => ({ options: { id } }))
+        : [{ options: { id: 'shell', label: () => '运行命令' } }],
       inject(slot, fn) { assert.ok(['plugins.tab', 'shell.overlay'].includes(slot)); return fn() },
       register(options, component) {
         if (options.name === 'shell.overlay') {
+          assert.equal(options.id, 'miorin.plugin-tab-order')
+          assert.equal(options.priority, -1000)
           overlay = component
           return () => { overlay = undefined }
         }
@@ -62,6 +67,7 @@ function setup(t, read = () => success(pkg), readRows = async () => success()) {
   plugin.apply(ctx)
   assert.equal(tab.options.label(), '搜索')
   assert.equal(tab.options.id, id)
+  assert.equal(tab.options.order, -1000)
   assert.equal(typeof overlay, 'function')
   assert.equal(Object.keys(labels).length, 8)
   for (const locale of Object.values(labels)) assert.deepEqual(Object.keys(locale).sort(), Object.keys(labels.en).sort())
@@ -86,6 +92,7 @@ function setup(t, read = () => success(pkg), readRows = async () => success()) {
   })
   return {
     render, unmount, input, opened, listeners, overlay, reads: () => reads,
+    replaceTabs: next => act(async () => { tabs = next; revision++; listeners.get('plugins.tab')() }),
     find: className => tree.root.findAllByProps({ className }),
     results: () => tree.root.findAll(node => Boolean(node.props['data-plugin-search-result'])).map(node => node.props),
     status: () => tree.root.findByProps({ role: 'status' }).children.join(''),
@@ -99,11 +106,11 @@ function setup(t, read = () => success(pkg), readRows = async () => success()) {
 
 test('the tab order adjustment is active only on the Plugins panel and is disposed on unload', async t => {
   const page = setup(t)
-  const document = new EventTarget()
+  const document = Object.assign(new EventTarget(), { querySelector: () => null })
   const add = t.mock.method(document, 'addEventListener')
   const remove = t.mock.method(document, 'removeEventListener')
   globalThis.document = document
-  globalThis.CSS = { supports: () => true }
+  globalThis.CSS = { supports: () => true, escape: text => text }
   t.after(() => { delete globalThis.document; delete globalThis.CSS })
   const view = activePanelId => createElement(page.overlay, { usePanelInfo: select => select({ activePanelId }) })
   let tree
@@ -119,6 +126,63 @@ test('the tab order adjustment is active only on the Plugins panel and is dispos
   await act(async () => tree.update(view('plugins')))
   await act(async () => tree.unmount())
   assert.deepEqual(remove.mock.calls[1].arguments, add.mock.calls[1].arguments)
+})
+
+test('tab changes share one visual and keyboard order and unfamiliar layouts retain native navigation', async t => {
+  const page = setup(t)
+  let keydown
+  globalThis.document = {
+    querySelector: () => null,
+    addEventListener(type, listener) { assert.equal(type, 'keydown'); assert.equal(keydown, undefined); keydown = listener },
+    removeEventListener(type, listener) { assert.equal(listener, keydown); keydown = undefined },
+  }
+  globalThis.CSS = { supports: () => true, escape: text => text }
+  globalThis.HTMLButtonElement = class { matches(selector) { return selector === 'button[role="tab"]' } }
+  t.after(() => { delete globalThis.document; delete globalThis.CSS; delete globalThis.HTMLButtonElement })
+  let tree
+  await act(async () => { tree = create(createElement(page.overlay, { usePanelInfo: select => select({ activePanelId: 'plugins' }) })) })
+  try {
+    const group = [id, 'dsh-atlas-atlas', 'dsh-atlas-dev']
+    for (let mask = 1; mask < 8; mask++) {
+      const leading = group.filter((_, i) => mask & (1 << i))
+      const rest = ['dsh-local-plugin-reload', 'discover', 'connectors']
+      const native = ['installed', 'extra', ...leading, ...rest]
+      const shown = [...leading, 'installed', 'extra', ...rest]
+      await page.replaceTabs(native.slice(1))
+      const css = tree.toJSON().children.join('')
+      const calls = []
+      const tabs = native.map(name => Object.assign(new HTMLButtonElement(), {
+        focus: () => calls.push(`focus ${name}`), click: () => calls.push(`click ${name}`),
+      }))
+      const list = { matches: selector => css.includes(selector), querySelectorAll: () => tabs }
+      for (const tab of tabs) tab.parentElement = list
+      function press(name, key, extra = {}) {
+        keydown({ target: tabs[native.indexOf(name)], key, preventDefault: () => calls.push('prevent'),
+          stopPropagation: () => calls.push('stop'), ...extra })
+        return calls.splice(0)
+      }
+      for (const [i, name] of shown.entries()) {
+        const selector = `button[role="tab"]:nth-child(${native.indexOf(name) + 2})`
+        assert.ok(css.includes(`${selector} { order: ${i};`))
+        assert.ok(css.includes(`${selector}[aria-selected="true"]) > span[aria-hidden="true"]:first-child { transform: translateX(${i * 100}%)`))
+        for (const [key, next] of [['ArrowRight', shown[(i + 1) % shown.length]], ['ArrowLeft', shown.at(i - 1)],
+          ['Home', shown[0]], ['End', shown.at(-1)]]) {
+          assert.deepEqual(press(name, key), ['prevent', 'stop', `focus ${next}`, `click ${next}`])
+        }
+      }
+      for (const flag of ['defaultPrevented', 'isComposing', 'ctrlKey', 'altKey', 'metaKey', 'shiftKey']) {
+        assert.deepEqual(press('installed', 'ArrowLeft', { [flag]: true }), [])
+      }
+      assert.deepEqual(press('installed', 'Enter'), [])
+      list.matches = () => false
+      assert.deepEqual(press('installed', 'Home'), [])
+    }
+    for (const invalid of [['discover'], [id, id], [id, ''], ['installed', id]]) {
+      await page.replaceTabs(invalid)
+      assert.equal(tree.toJSON(), null)
+      assert.equal(keydown, undefined)
+    }
+  } finally { await act(async () => tree.unmount()) }
 })
 
 test('search stays local, opens native pages, preserves a query and ignores IME confirmation', async t => {

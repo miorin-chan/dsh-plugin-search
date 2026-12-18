@@ -6,7 +6,8 @@ Open **Plugins → Search** to find a plugin or component by name, package, ID o
 Search works across translations. For example, `重装` can find the local reload plugin in an English interface.
 Use the arrow keys to move through results, Enter to open one and Escape to clear the search.
 
-**Search** appears before **Installed** and keeps your default tab unchanged.
+**Search** comes first and keeps your default tab unchanged.
+When available, **Modules** and **Dev** follow it before **Installed**.
 Results highlight matching text and show package versions, descriptions and available switch states.
 Each package previews up to three matching components.
 Expand the list to see the rest. Opening a package and going back restores the search.
