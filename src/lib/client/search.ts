@@ -6,11 +6,13 @@ import { buildMemberOutlineItems, type AggregateMemberRowItem } from '@miorin/ds
 import { DESKTOP_ONLY_BUNDLES, HIDDEN_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { TextSearchIndex, type SearchKeys } from '@deepseek-ai/dsh-util-text-search'
 import { aliasesFor, canSplit, combine, fields, matchParts, searchTerms, type Match, type Source } from '../search-match.js'
+import { memberState, type SearchFilter, type SearchState } from '../search-state.js'
 
 type BuiltIn = OfficialItem & Pick<BundleInfo['rows'][number], 'meta'>
-export type Target = { kind: 'bundle'; bundle: BundleInfo } | { kind: 'item'; item: BuiltIn }
-export type Member = Pick<AggregateMemberRowItem, 'rowId' | 'moduleName' | 'title' | 'description' | 'icon'> & {
-  readonly status?: 'off' | 'failed' | 'enabled'
+export type Target = { kind: 'bundle'; bundle: BundleInfo; state?: SearchState } | { kind: 'item'; item: BuiltIn }
+type Member = Pick<AggregateMemberRowItem, 'rowId' | 'moduleName' | 'title' | 'description' | 'icon'> & {
+  readonly state?: SearchState
+  readonly failed: boolean
 }
 
 interface Candidate {
@@ -43,8 +45,14 @@ export function listedBundles(bundles: readonly BundleInfo[], enabledRows: Reado
   })
 }
 
-/** Reuse Atlas's member projection, but never infer that a missing inventory entry was switched off. */
+/** Host-supplied bundles can be switched without an explicit installation in the profile. */
+function bundleState(bundle: BundleInfo): SearchState | undefined {
+  if (bundle.availability === 'missing') return bundle.installed ? undefined : 'notInstalled'
+  return bundle.enabled ? 'enabled' : 'disabled'
+}
+
 function memberDetails(bundle: BundleInfo, plugins: ReadonlyMap<string, PluginInfo>, language: string) {
+  const parent = bundleState(bundle)
   // A bundle can also ship a component through its own subpath. Only omit the root row.
   const rows = bundle.rows.filter(row => row.moduleName !== bundle.name)
   if (!rows.length) return new Map<string, Member>()
@@ -59,8 +67,8 @@ function memberDetails(bundle: BundleInfo, plugins: ReadonlyMap<string, PluginIn
   const items = buildMemberOutlineItems([{ name: bundle.name, rows }], entries, bundle.name, [...packages], [], language)
   return new Map<string, Member>(items.map(item => [item.rowId, {
     ...item,
-    status: item.failed || item.metaError ? 'failed'
-      : item.entryId && plugins.has(item.entryId) ? (item.enabled ? 'enabled' : 'off') : undefined,
+    state: memberState(parent, item.entryId ? plugins.get(item.entryId)?.enabled : undefined),
+    failed: !!(item.failed || item.metaError),
   }]))
 }
 
@@ -92,7 +100,7 @@ export function createSearch(
     ],
   }))
   for (const bundle of bundles) {
-    const target: Target = { kind: 'bundle', bundle }
+    const target: Target = { kind: 'bundle', bundle, state: bundleState(bundle) }
     candidates.push({
       target,
       sources: [
@@ -113,8 +121,8 @@ export function createSearch(
     }
   }
   const index = new TextSearchIndex(candidates, searchKeys)
-  return (query: string): Result[] => {
-    const showMembers = query.trim() !== ''
+  return (query: string, filter: SearchFilter = 'all') => {
+    const showMembers = query.trim() !== '' || filter !== 'all'
     const terms = searchTerms(query)
     const hits = index.search(query)
     // Add joined Chinese phrases after native hits. Never pool words across sibling rows.
@@ -126,17 +134,37 @@ export function createSearch(
         if (terms.every(term => matchParts(text, term))) ranked.add(candidate)
       }
     }
+    // An exact package name can scope a filter, even if the package and member switches differ.
+    const scoped = new Map<Target, Match>()
+    if (filter !== 'all' && terms.length) {
+      const name = terms.join('')
+      for (const { target, member, sources } of ranked) {
+        if (!member && target.kind === 'bundle' && sources.some(source =>
+          (source.kind === 'title' || source.kind === 'identifier') && source.key === name)) {
+          scoped.set(target, { sources, terms })
+        }
+      }
+      if (scoped.size) {
+        for (const candidate of candidates) if (candidate.member && scoped.has(candidate.target)) ranked.add(candidate)
+      }
+    }
+    let incomplete = false
     const grouped = new Map<Target, Result>()
     for (const { target, member, sources } of ranked) {
+      if (filter !== 'all') {
+        if (target.kind === 'item') continue
+        if (member && !member.state && target.state === 'enabled' && filter !== 'notInstalled') incomplete = true
+        if ((member ? member.state : target.state) !== filter) continue
+      }
       let result = grouped.get(target)
       if (!result) {
-        result = { target, heading: { sources: [], terms }, members: [] }
+        result = { target, heading: scoped.get(target) ?? { sources: [], terms: [] }, members: [] }
         grouped.set(target, result)
       }
       if (!showMembers) continue
-      if (member) result.members.push({ ...member, sources, terms })
+      if (member) result.members.push({ ...member, sources, terms: scoped.has(target) ? [] : terms })
       else if (!result.heading.sources.length) grouped.set(target, { ...result, heading: { sources, terms } })
     }
-    return [...grouped.values()]
+    return { results: [...grouped.values()], incomplete }
   }
 }

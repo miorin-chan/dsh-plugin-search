@@ -14,7 +14,9 @@ import { LABELS } from './labels.js'
 import { registerPluginTab } from './plugin-tab.js'
 import { ResultRow } from './results.js'
 import { useReasonLabel } from './search-evidence.js'
+import { SearchFilters } from './search-filters.js'
 import { builtInItems, createSearch, listedBundles, type Result } from '../lib/client/search.js'
+import type { SearchFilter } from '../lib/search-state.js'
 import { CSS } from './styles.js'
 
 const NS = 'dsh-plugin-search'
@@ -28,7 +30,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 type TabProps = PluginTabProps & Pick<PropsRuntime<'plugins.tab'>, 'useRemoteAccess'>
 type Inventory = { status: 'loading' | 'error' }
-  | { status: 'ready'; bundles: readonly BundleInfo[]; plugins: readonly PluginInfo[] }
+  | { status: 'ready'; bundles: readonly BundleInfo[]; plugins: readonly PluginInfo[]; rowsFailed: boolean }
 
 /** Leave keyboard navigation on the tab strip until the user tabs into the field. */
 function focusSearchOnOpen(): boolean {
@@ -45,7 +47,7 @@ async function readBundles(ctx: Context, canReadRows: boolean): Promise<Inventor
   ])
   if (!bundles.ok) return { status: 'error' }
   const plugins = rows?.ok ? rows.value : []
-  return { status: 'ready', bundles: bundles.value, plugins }
+  return { status: 'ready', bundles: bundles.value, plugins, rowsFailed: canReadRows && !rows?.ok }
 }
 
 function useInventory(ctx: Context, useRemoteAccess: TabProps['useRemoteAccess']) {
@@ -80,14 +82,16 @@ export function apply(ctx: Context): void {
   const manager = ctx.locale.bind('pluginManager')
   const subscribeItems = (notify: () => void) => ctx.slots.subscribe('plugins.item', notify)
   const subscribeLocale = (notify: () => void) => ctx.locale.subscribe(notify)
-  // Opening a native detail unmounts this tab. Keep only the query for the return trip.
+  // Opening a native detail unmounts this tab. Keep search controls in memory for the return trip.
   let lastQuery = ''
+  let lastFilter: SearchFilter = 'all'
 
   function SearchTab({ openPackage, useRemoteAccess }: TabProps) {
     const { canRead, inventory, retry } = useInventory(ctx, useRemoteAccess)
     const version = useSyncExternalStore(subscribeItems, () => ctx.slots.getVersion('plugins.item'))
     const language = useSyncExternalStore(subscribeLocale, () => ctx.locale.getSnapshot().revision)
     const [query, setQuery] = useState(lastQuery)
+    const [filter, setFilter] = useState<SearchFilter>(lastFilter)
     const field = useRef<HTMLInputElement>(null)
     const list = useRef<HTMLUListElement>(null)
     const listId = useId()
@@ -99,10 +103,16 @@ export function apply(ctx: Context): void {
       const enabled = new Set(plugins.filter(row => row.enabled).map(row => row.entryId))
       return createSearch(listedBundles(bundles, enabled), builtInItems(items, bundles), ctx.locale.getSnapshot().active, plugins)
     }, [canRead, inventory, version, language])
-    const results = useMemo(() => search?.(query) ?? [], [search, query])
+    const { results, incomplete } = useMemo(
+      () => search?.(query, filter) ?? { results: [], incomplete: false }, [search, query, filter],
+    )
     const reasonLabel = useReasonLabel(ctx.locale.getSnapshot().active, t)
-    const filtering = query.trim() !== ''
+    const filtering = query.trim() !== '' || filter !== 'all'
 
+    function select(value: SearchFilter) {
+      lastFilter = value
+      setFilter(value)
+    }
     function change(value: string) {
       lastQuery = value
       setQuery(value)
@@ -135,8 +145,11 @@ export function apply(ctx: Context): void {
     }
 
     if (!canRead) return <p role="status">{t('denied')}</p>
+    const retryRows = inventory.status === 'ready' && inventory.rowsFailed && incomplete
     const status = inventory.status !== 'ready' ? manager(inventory.status)
       : results.length ? t('count', { count: String(results.length) })
+      : incomplete ? ''
+      : filter !== 'all' ? t('noFilteredResults')
       : filtering ? t('empty') : manager('empty')
     return <section className="dsh-plugin-search" aria-label={t('tab')}>
       <style>{CSS}</style>
@@ -149,15 +162,16 @@ export function apply(ctx: Context): void {
           icon={<IconCloseFillRegular size={16} />} />}
       </div>
       <div className="dps-meta">
-        <span role="status">{status}</span>
-        {inventory.status === 'error' && <Button size="sm" variant="outline" onClick={retry}>{manager('retry')}</Button>}
+        <SearchFilters value={filter} onChange={select} t={t} />
+        <span role="status" aria-atomic="true">{status}{incomplete && `${status ? ' · ' : ''}${t('stateUnavailable')}`}</span>
+        {(inventory.status === 'error' || retryRows) && <Button size="sm" variant="outline" onClick={retry}>{manager('retry')}</Button>}
         {filtering && results.length > 0 && <span className="dps-key">{t('enter')}</span>}
       </div>
       <ul id={listId} ref={list} className="dps-list">
         {results.map((result, index) => {
           const { target } = result
           const key = target.kind === 'item' ? `item:${target.item.id}` : target.bundle.name
-          return <ResultRow key={key} id={key} result={result} query={query} reasonLabel={reasonLabel} t={t} manager={manager}
+          return <ResultRow key={key} id={key} result={result} query={query} filter={filter} reasonLabel={reasonLabel} t={t} manager={manager}
             resolveText={text => ctx.locale.resolveText(text)} onOpen={() => open(result)} onKey={event => onKey(event, index)} />
         })}
       </ul>

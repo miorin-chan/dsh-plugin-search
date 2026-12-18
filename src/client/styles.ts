@@ -1,4 +1,7 @@
+import { SEARCH_FILTER_CSS } from './search-filters.js'
+
 export const CSS = `
+${SEARCH_FILTER_CSS}
 .dsh-plugin-search { min-width: 0; color: var(--dsw-alias-label-primary); }
 .dsh-plugin-search .dps-field { position: relative; display: flex; min-width: 0; align-items: center; }
 .dsh-plugin-search .dps-input { flex: 1; min-width: 0; padding-inline-end: 34px; }
@@ -7,10 +10,11 @@ export const CSS = `
   position: absolute; inset-inline-end: 3px; width: 28px; padding: 0; color: var(--dsw-alias-label-secondary);
 }
 .dsh-plugin-search .dps-meta {
-  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 12px;
-  margin: 12px 0 6px; font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px;
+  margin: 8px 0 6px; font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums;
   color: var(--dsw-alias-label-secondary);
 }
+.dsh-plugin-search .dps-key { margin-inline-start: auto; }
 .dsh-plugin-search:not(:has(.dps-input input:focus)) .dps-key { visibility: hidden; }
 .dsh-plugin-search .dps-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0 -8px; padding: 0; list-style: none; }
 .dsh-plugin-search .dps-result {

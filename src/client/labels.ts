@@ -4,6 +4,9 @@ const en = {
   denied: 'You don’t have permission to view the plugin list.',
   enter: 'Enter opens the first result', members: 'Matching components · {count}',
   enabled: 'Enabled', more: 'Show {count} more',
+  stateFilter: 'Filter by plugin status', all: 'All', disabled: 'Disabled', notInstalled: 'Not installed',
+  noFilteredResults: 'No matches for this status. Try All or change the search.',
+  stateUnavailable: 'Components with unknown status are hidden. Choose All to see them.',
   matchAlias: 'Alias', matchTitle: 'Name', matchDescription: 'Description', matchIdentifier: 'Identifier',
 }
 
@@ -15,6 +18,9 @@ export const LABELS = {
     denied: '当前无权查看插件列表。',
     enter: '按回车打开第一项', members: '匹配到 {count} 个成员',
     enabled: '已启用', more: '再显示 {count} 个成员',
+    stateFilter: '按插件状态筛选', all: '全部', disabled: '已停用', notInstalled: '未安装',
+    noFilteredResults: '当前状态下没有匹配项，试试「全部」或更换关键词。',
+    stateUnavailable: '已隐藏无法读取开关状态的成员。选择「全部」可查看。',
     matchAlias: '别称', matchTitle: '名称', matchDescription: '功能说明', matchIdentifier: '标识',
   },
   ja: {
@@ -23,6 +29,9 @@ export const LABELS = {
     denied: 'プラグイン一覧を表示する権限がありません。',
     enter: 'Enter で先頭の結果を開く', members: '一致するコンポーネント · {count} 件',
     enabled: '有効', more: 'さらに {count} 件表示',
+    stateFilter: 'プラグインの状態で絞り込む', all: 'すべて', disabled: '無効', notInstalled: '未インストール',
+    noFilteredResults: '該当する項目がありません。「すべて」を選ぶか、検索語を変更してください。',
+    stateUnavailable: '状態が不明なコンポーネントは非表示です。「すべて」で確認できます。',
     matchAlias: '別名', matchTitle: '名前', matchDescription: '機能説明', matchIdentifier: '識別子',
   },
   de: {
@@ -31,6 +40,9 @@ export const LABELS = {
     denied: 'Sie haben keine Berechtigung, die Plugin-Liste anzuzeigen.',
     enter: 'Eingabe öffnet den ersten Treffer', members: 'Passende Komponenten · {count}',
     enabled: 'Aktiviert', more: '{count} weitere anzeigen',
+    stateFilter: 'Nach Plugin-Status filtern', all: 'Alle', disabled: 'Deaktiviert', notInstalled: 'Nicht installiert',
+    noFilteredResults: 'Keine Treffer mit diesem Status. Wählen Sie „Alle“ oder ändern Sie die Suche.',
+    stateUnavailable: 'Komponenten mit unbekanntem Status sind ausgeblendet. Wählen Sie „Alle“, um sie anzuzeigen.',
     matchAlias: 'Alias', matchTitle: 'Name', matchDescription: 'Beschreibung', matchIdentifier: 'Kennung',
   },
   es: {
@@ -39,6 +51,9 @@ export const LABELS = {
     denied: 'No tienes permiso para ver la lista de complementos.',
     enter: 'Intro abre el primer resultado', members: 'Componentes coincidentes · {count}',
     enabled: 'Activado', more: 'Mostrar {count} más',
+    stateFilter: 'Filtrar por estado del complemento', all: 'Todos', disabled: 'Desactivado', notInstalled: 'No instalado',
+    noFilteredResults: 'No hay resultados con este estado. Elige «Todos» o cambia la búsqueda.',
+    stateUnavailable: 'Se ocultan los componentes con estado desconocido. Elige «Todos» para verlos.',
     matchAlias: 'Alias', matchTitle: 'Nombre', matchDescription: 'Descripción', matchIdentifier: 'Identificador',
   },
   fr: {
@@ -47,6 +62,9 @@ export const LABELS = {
     denied: 'Vous n’avez pas accès à la liste des plugins.',
     enter: 'Entrée ouvre le premier résultat', members: 'Composants correspondants · {count}',
     enabled: 'Activé', more: 'Afficher {count} de plus',
+    stateFilter: 'Filtrer par état du plugin', all: 'Tous', disabled: 'Désactivé', notInstalled: 'Non installé',
+    noFilteredResults: 'Aucun résultat pour cet état. Sélectionnez « Tous » ou modifiez la recherche.',
+    stateUnavailable: 'Les composants dont l’état est inconnu sont masqués. Choisissez « Tous » pour les afficher.',
     matchAlias: 'Alias', matchTitle: 'Nom', matchDescription: 'Description', matchIdentifier: 'Identifiant',
   },
   pt: {
@@ -55,6 +73,9 @@ export const LABELS = {
     denied: 'Você não tem permissão para ver a lista de plug-ins.',
     enter: 'Enter abre o primeiro resultado', members: 'Componentes correspondentes · {count}',
     enabled: 'Ativado', more: 'Mostrar mais {count}',
+    stateFilter: 'Filtrar por estado do plug-in', all: 'Todos', disabled: 'Desativado', notInstalled: 'Não instalado',
+    noFilteredResults: 'Nenhum resultado neste estado. Selecione “Todos” ou altere a pesquisa.',
+    stateUnavailable: 'Componentes com estado desconhecido estão ocultos. Selecione “Todos” para vê-los.',
     matchAlias: 'Apelido', matchTitle: 'Nome', matchDescription: 'Descrição', matchIdentifier: 'Identificador',
   },
   ru: {
@@ -63,6 +84,9 @@ export const LABELS = {
     denied: 'У вас нет доступа к списку плагинов.',
     enter: 'Enter открывает первый результат', members: 'Найденные компоненты · {count}',
     enabled: 'Включено', more: 'Показать ещё {count}',
+    stateFilter: 'Фильтр по состоянию плагинов', all: 'Все', disabled: 'Выключено', notInstalled: 'Не установлено',
+    noFilteredResults: 'Нет совпадений с этим состоянием. Выберите «Все» или измените запрос.',
+    stateUnavailable: 'Компоненты с неизвестным состоянием скрыты. Выберите «Все», чтобы увидеть их.',
     matchAlias: 'Псевдоним', matchTitle: 'Название', matchDescription: 'Описание', matchIdentifier: 'Идентификатор',
   },
 } satisfies Record<string, typeof en>

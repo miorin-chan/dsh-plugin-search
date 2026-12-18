@@ -15,7 +15,11 @@ const atlas = {
   ],
 }
 const simple = { name: 'other', description: 'Show local changes', installed: true, rows: [] }
-const search = createSearch([simple, atlas], [{ id: 'shell', label: '终端' }], 'zh')
+function allResults(...args) {
+  const search = createSearch(...args)
+  return query => search(query).results
+}
+const search = allResults([simple, atlas], [{ id: 'shell', label: '终端' }], 'zh')
 const titles = query => search(query).map(hit => hit.members.map(member => member.title))
 
 test('blank input shows each destination once without enumerating members', () => {
@@ -61,7 +65,7 @@ test('describes aliases of standalone plugins and components, including split ph
   const pin = { name: '@miorin/dsh-auto-pin-session', enabled: true, installed: true, rows: [],
     meta: { title: { zh: '入木三分', en: 'Instant Pin' }, description: { zh: '自动将新会话置顶' } } }
   const row = { rowId: 'undo', moduleName: '@miorin/dsh-session-rewind', meta: { title: { zh: '君子未言', en: 'Left Unsaid' } } }
-  const find = createSearch([pin, { ...atlas, rows: [row] }], [], 'zh')
+  const find = allResults([pin, { ...atlas, rows: [row] }], [], 'zh')
   const match = describeMatch(find('自动置顶')[0].heading, '入木三分', pin.meta.description.zh)
   assert.deepEqual(match.description, [{ start: 0, end: 2 }, { start: 6, end: 8 }])
   assert.deepEqual(match.reasons.map(r => [r.kind, r.text]), [['alias', '自动置顶']])
@@ -78,14 +82,14 @@ test('different entries with the same display name stay separate under one resul
   const rows = ['first', 'second'].map(rowId => ({
     rowId, moduleName: `@company/alias/${rowId}`, meta: { title: 'Alias' },
   }))
-  const find = createSearch([{ ...atlas, rows }], [], 'en')
+  const find = allResults([{ ...atlas, rows }], [], 'en')
   assert.deepEqual(find('alias').map(hit => hit.members.map(member => member.rowId)), [['first', 'second']])
   assert.equal(find('second')[0].members[0].rowId, 'second')
 })
 
 test('a package subpath can be a component without duplicating the package root', () => {
   const row = { rowId: 'extra', moduleName: `${atlas.name}/extra`, meta: { title: 'Extra' } }
-  const find = createSearch([{ ...atlas, rows: [atlas.rows[0], row] }], [], 'en')
+  const find = allResults([{ ...atlas, rows: [atlas.rows[0], row] }], [], 'en')
   assert.deepEqual(find(atlas.name)[0].members.map(member => member.rowId), ['extra'])
 })
 
@@ -95,21 +99,78 @@ test('only visible built-in settings get metadata from the system bundle', () =>
     { rowId: 'private', meta: { title: 'hidden' } },
   ] }
   const items = builtInItems([{ id: 'shell', label: '终端' }], [hidden])
-  const find = createSearch([], items, 'zh')
+  const find = allResults([], items, 'zh')
   assert.equal(find('terminal')[0].target.item.label, '终端')
   assert.equal(find('运行时长')[0].target.item.id, 'shell')
   assert.deepEqual(find('hidden'), [])
 })
 
 test('member information uses Atlas descriptions and distinguishes unavailable, off, enabled and failed entries', () => {
-  const bundle = { ...atlas, rows: atlas.rows.map(row => ({ ...row, entryId: row.rowId })) }
-  const members = entries => createSearch([bundle], [], 'zh', entries)('reload')[0].members
+  const bundle = { ...atlas, enabled: true, rows: atlas.rows.map(row => ({ ...row, entryId: row.rowId })) }
+  const members = entries => allResults([bundle], [], 'zh', entries)('reload')[0].members
   assert.equal(members([])[0].description, '从原始位置重新安装')
-  assert.equal(members([])[0].status, undefined)
+  assert.equal(members([])[0].state, undefined)
   const entry = { entryId: 'local-restore', enabled: true }
-  assert.equal(members([entry])[0].status, 'enabled')
-  assert.equal(members([{ ...entry, enabled: false }])[0].status, 'off')
-  assert.equal(members([{ ...entry, fiberPhase: 'failed' }])[0].status, 'failed')
+  assert.equal(members([entry])[0].state, 'enabled')
+  assert.equal(members([{ ...entry, enabled: false }])[0].state, 'disabled')
+  const failed = members([{ ...entry, fiberPhase: 'failed' }])[0]
+  assert.equal(failed.failed, true)
+  assert.equal(failed.state, 'enabled')
+})
+
+test('state filters respect native availability, including bundled tools and missing files', () => {
+  const installed = { ...simple, enabled: true, availability: 'profile' }
+  const supplied = { name: 'shipped', availability: 'installation', installed: false, official: true, enabled: false, rows: [] }
+  const optional = { ...supplied, name: 'codex', availability: 'missing' }
+  const damaged = { ...optional, name: 'lost-files', installed: true, error: 'missing' }
+  const failed = { ...installed, name: 'failed', error: 'load failed' }
+  const find = createSearch([installed, supplied, optional, damaged, failed], [{ id: 'shell', label: '终端' }], 'zh')
+  const names = (filter, query = '') => find(query, filter).results.map(({ target }) => target.bundle?.name ?? target.item.id)
+  assert.deepEqual(names('all'), ['shell', 'other', 'shipped', 'codex', 'lost-files', 'failed'])
+  assert.deepEqual(names('enabled'), ['other', 'failed'])
+  assert.deepEqual(names('disabled'), ['shipped'])
+  assert.deepEqual(names('notInstalled', 'CODEX'), ['codex'])
+  assert.deepEqual(names('notInstalled'), ['codex'])
+  assert.deepEqual(names('disabled', '终端'), [])
+})
+
+test('filters matching children individually and retains only their parent as a navigation target', () => {
+  const mixed = { ...atlas, enabled: true, rows: atlas.rows.map(row => ({ ...row, entryId: row.rowId })) }
+  const entries = [{ entryId: 'audit-files', enabled: true }, { entryId: 'local-restore', enabled: false }]
+  const find = createSearch([mixed], [], 'zh', entries)
+  const members = (query, filter) => find(query, filter).results.map(hit => hit.members.map(m => m.rowId))
+  assert.deepEqual(members('', 'all'), [[]])
+  for (const keyword of ['', '本地', '工具箱', 'Toolkit', atlas.name]) {
+    assert.deepEqual(members(keyword, 'disabled'), [['local-restore']], keyword)
+    assert.deepEqual(members(keyword, 'enabled'), [['audit-files']], keyword)
+  }
+  assert.deepEqual(members('reload', 'enabled'), [])
+  assert.deepEqual(members('审计', 'disabled'), [])
+  assert.deepEqual(members('本地', 'notInstalled'), [])
+  assert.deepEqual(members('工具', 'disabled'), [])
+  assert.deepEqual(members('工具', 'enabled'), [[]])
+  const [hit] = find('reload', 'disabled').results
+  assert.equal(hit.target.bundle, mixed)
+  assert.equal(hit.target.state, 'enabled')
+  assert.equal(hit.members[0].state, 'disabled')
+  assert.deepEqual(hit.heading.terms, [])
+  assert.deepEqual(hit.members[0].terms, ['reload'])
+  const off = createSearch([{ ...mixed, enabled: false }], [], 'zh', entries)
+  assert.deepEqual(off('审计', 'enabled').results, [])
+  assert.equal(off('审计', 'disabled').results[0].members[0].state, 'disabled')
+  assert.equal(off('', 'disabled').results[0].members.length, 2)
+})
+
+test('only reports unknown switch states for matching members in activation filters', () => {
+  const find = createSearch([{ ...atlas, enabled: true }], [], 'zh')
+  for (const filter of ['enabled', 'disabled']) {
+    assert.deepEqual(find('reload', filter), { results: [], incomplete: true })
+    assert.equal(find('absent', filter).incomplete, false)
+  }
+  assert.equal(find('reload', 'all').results[0].members.length, 1)
+  assert.equal(find('reload', 'all').incomplete, false)
+  assert.deepEqual(find('reload', 'notInstalled'), { results: [], incomplete: false })
+  assert.equal(createSearch([atlas], [], 'zh')('reload', 'disabled').incomplete, false)
 })
 
 test('visibility matches the Web plugin manager for disabled, restricted, active and broken packages', () => {

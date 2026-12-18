@@ -81,6 +81,7 @@ function setup(t, read = () => success(pkg), readRows = async () => success()) {
     else tree = create(view)
   })
   const input = () => tree.root.findByType('input').props
+  const filter = value => tree.root.findByProps({ 'data-search-filter': value }).props
   const unmount = async () => act(async () => { tree?.unmount(); tree = undefined })
   t.after(async () => {
     await unmount()
@@ -94,6 +95,7 @@ function setup(t, read = () => success(pkg), readRows = async () => success()) {
     render, unmount, input, opened, listeners, overlay, reads: () => reads,
     replaceTabs: next => act(async () => { tabs = next; revision++; listeners.get('plugins.tab')() }),
     find: className => tree.root.findAllByProps({ className }),
+    filter, select: value => act(async () => filter(value).onClick()),
     results: () => tree.root.findAll(node => Boolean(node.props['data-plugin-search-result'])).map(node => node.props),
     status: () => tree.root.findByProps({ role: 'status' }).children.join(''),
     retry: () => act(async () => tree.root.findByProps({ variant: 'outline' }).props.onClick()),
@@ -263,7 +265,7 @@ test('a denied or unavailable inventory never reports a guessed member status', 
     return success({ entryId: 'live', enabled: false })
   })
   const memberStatus = () => page.find('dps-member')[0].findAllByType('span')
-    .flatMap(node => node.children.filter(child => child === 'partOff' || child === '已启用'))
+    .flatMap(node => node.children.filter(child => child === '已停用' || child === '已启用'))
   await page.render(true, false)
   await page.type('reload')
   assert.equal(requests, 0)
@@ -272,10 +274,99 @@ test('a denied or unavailable inventory never reports a guessed member status', 
   assert.equal(requests, 1)
   assert.deepEqual(memberStatus(), [])
   await act(async () => page.listeners.get('plugin-manager/changed')())
-  assert.deepEqual(memberStatus(), ['partOff'])
+  assert.deepEqual(memberStatus(), ['已停用'])
   await page.render(true, false)
   assert.equal(requests, 2)
   assert.deepEqual(memberStatus(), [])
+})
+
+test('filters without extra requests, remembers state through navigation and updates live switches', async t => {
+  const optional = { name: 'on-demand', availability: 'missing', installed: false, official: true, enabled: false, rows: [] }
+  let enabled = false
+  let rowRequests = 0
+  const page = setup(t, () => success({ ...pkg, rows: [{ ...pkg.rows[0], entryId: 'live' }] }, optional), async () => {
+    rowRequests++
+    return success({ entryId: 'live', enabled })
+  })
+  const pressed = () => ['all', 'enabled', 'disabled', 'notInstalled'].filter(value => page.filter(value)['aria-pressed'])
+  const names = () => page.results().map(item => item['data-plugin-search-result'])
+  await page.render()
+  assert.deepEqual(pressed(), ['all'])
+  assert.equal(page.find('dsh-search-filters')[0].props['aria-label'], '按插件状态筛选')
+  await page.select('notInstalled')
+  assert.deepEqual(names(), [optional.name])
+  await page.key('Enter')
+  assert.deepEqual(page.opened, [['bundle', optional.name]])
+  await page.select('enabled')
+  assert.deepEqual(names(), [pkg.name])
+  assert.equal(page.find('dps-member').length, 0)
+  await page.type('reload')
+  assert.match(page.status(), /当前状态/)
+  assert.deepEqual(names(), [])
+  await page.select('disabled')
+  assert.deepEqual(pressed(), ['disabled'])
+  assert.equal(page.input().value, 'reload')
+  assert.equal(page.find('dps-member').length, 1)
+  assert.equal(page.find('dsh-search-mark')[0].children.join(''), 'reload')
+  await page.key('Enter', true)
+  assert.equal(page.opened.length, 1)
+  await page.key('Enter')
+  assert.deepEqual(page.opened[1], ['bundle', pkg.name])
+  assert.equal(rowRequests, 1)
+  assert.equal(page.reads(), 1)
+  await page.unmount()
+  await page.render()
+  assert.deepEqual(pressed(), ['disabled'])
+  assert.equal(page.input().value, 'reload')
+  assert.deepEqual(names(), [pkg.name])
+  enabled = true
+  await act(async () => page.listeners.get('plugin-manager/changed')())
+  assert.deepEqual(names(), [])
+  await page.select('enabled')
+  assert.deepEqual(names(), [pkg.name])
+  await page.key('Escape')
+  assert.equal(page.input().value, '')
+  assert.deepEqual(pressed(), ['enabled'])
+  assert.equal(page.find('dps-member').length, 1)
+  await page.select('all')
+  assert.deepEqual(names(), ['item:shell', pkg.name, optional.name])
+  assert.equal(page.find('dps-member').length, 0)
+})
+
+test('partial inventory distinguishes denied access and retryable failure without losing known hits', async t => {
+  const parent = { ...pkg, rows: [{ ...pkg.rows[0], entryId: 'live' }] }
+  const off = { ...parent, name: 'off', enabled: false }
+  let requests = 0
+  const page = setup(t, () => success(parent, off), async () => {
+    if (++requests === 1) throw new Error('connection lost')
+    if (requests === 2) return { ok: false }
+    return success({ entryId: 'live', enabled: false })
+  })
+  await page.render(true, false)
+  await page.select('disabled')
+  await page.type('reload')
+  assert.equal(requests, 0)
+  assert.match(page.status(), /共 1 项.*无法读取/)
+  assert.equal(page.results()[0]['data-plugin-search-result'], 'off')
+  await page.select('enabled')
+  assert.match(page.status(), /^已隐藏.*无法读取.*「全部」可查看/)
+  await page.select('all')
+  assert.equal(page.find('dps-member').length, 2)
+  assert.equal(page.input().value, 'reload')
+  await page.select('notInstalled')
+  assert.doesNotMatch(page.status(), /无法读取/)
+  await page.select('disabled')
+  await page.render(true, true)
+  assert.match(page.status(), /无法读取/)
+  await page.retry()
+  assert.match(page.status(), /无法读取/)
+  await page.retry()
+  assert.equal(page.status(), '共 2 项')
+  assert.equal(page.input().value, 'reload')
+  assert.equal(page.filter('disabled')['aria-pressed'], true)
+  await page.render(true, false)
+  assert.match(page.status(), /共 1 项.*无法读取/)
+  assert.equal(requests, 3)
 })
 
 test('previewing more matches keeps a single destination and highlights literal punctuation', async t => {
