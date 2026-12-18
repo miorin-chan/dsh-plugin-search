@@ -9,7 +9,9 @@ Use the arrow keys to move through results, Enter to open one and Escape to clea
 Use the switch beside a bundle or component to turn it on or off directly in the results.
 The status dot and text show whether a component is running, waiting for dependencies, off or in another state.
 If a bundle is off, turn it on first to manage its components.
-Select a name to open the bundle’s details.
+Click the icon, name, description or empty space in a bundle or built-in settings row to open its details.
+Selecting a component opens its bundle.
+Expanding a list or using a switch keeps you on the Search tab.
 
 [Example of one component switched off in dark mode (Chinese UI)](docs/search.voice.zh.png)
 

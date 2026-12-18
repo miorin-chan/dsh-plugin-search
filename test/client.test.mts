@@ -220,6 +220,39 @@ test('search stays local, opens native pages, preserves a query and ignores IME 
   assert.deepEqual(page.opened[1], ['item', 'shell'])
 })
 
+test('top-level cards keep only artwork in the detail button and place switches beside it', async t => {
+  const missing = { name: 'missing', official: true, installed: false, enabled: false, availability: 'missing', rows: [] }
+  const page = setup(t, () => success(pkg, missing))
+  await page.render()
+  const cards = page.find('dps-parent')
+  assert.equal(cards.length, 3)
+  for (const card of cards) {
+    const open = card.findByType('button')
+    const art = open.findByProps({ className: 'dps-art' })
+    assert.equal(open.findAllByType('svg').length, art.findAllByType('svg').length, open.props['data-plugin-search-result'])
+    assert.equal(open.findAllByType('switch').length, 0)
+    assert.equal(card.findAllByType('switch').length, open.props['data-plugin-search-result'] === pkg.name ? 1 : 0)
+    open.props.onClick()
+  }
+  assert.deepEqual(page.opened, [['item', 'shell'], ['bundle', pkg.name], ['bundle', missing.name]])
+})
+
+test('keyboard focus reveals the whole card including a wrapped switch without moving it on pointer focus', async t => {
+  const page = setup(t)
+  await page.render()
+  const result = page.results().find(button => button['data-plugin-search-result'] === pkg.name)
+  const scrolls = []
+  const card = { scrollIntoView: options => scrolls.push(options) }
+  const focus = visible => result.onFocus({ currentTarget: {
+    matches: selector => visible && selector === ':focus-visible', parentElement: card,
+  } })
+  focus(false)
+  assert.deepEqual(scrolls, [])
+  focus(true)
+  assert.deepEqual(scrolls, [{ block: 'nearest' }])
+  assert.deepEqual(page.opened, [])
+})
+
 test('identifies translations, aliases and IDs under the correct summary and clears stale evidence', async t => {
   const row = { moduleName: '@miorin/dsh-session-rewind', rowId: 'undo-old', meta: {
     title: { zh: '君子未言', en: 'Left Unsaid' },

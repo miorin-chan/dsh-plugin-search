@@ -1,9 +1,9 @@
 import type { LocaleRuntime, TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import {
-  Button, IconChevronRightOutlineRegular, PluginArtworkDefault, PluginArtworkLoop,
+  Button, PluginArtworkDefault, PluginArtworkLoop,
   PluginArtworkSearch, PluginArtworkSubagent, PluginArtworkTerminal, Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { useId, useState, type KeyboardEventHandler, type ReactNode } from 'react'
+import { useId, useState, type FocusEvent, type KeyboardEventHandler, type ReactNode } from 'react'
 import { fuzzySource, type Result } from '../lib/client/search.js'
 import { describeMatch, type Match } from '../lib/search-match.js'
 import type { SearchFilter } from '../lib/search-state.js'
@@ -53,6 +53,11 @@ function Summary({ title, description, hit, reasonLabel, badge, version }: {
   </span>
 }
 
+// The focus ring also surrounds the switch, which can wrap below the button on narrow screens.
+function revealCard({ currentTarget }: FocusEvent<HTMLButtonElement>) {
+  if (currentTarget.matches(':focus-visible')) currentTarget.parentElement?.scrollIntoView({ block: 'nearest' })
+}
+
 export function ResultRow(props: RowProps) {
   const { result: { target, members, heading }, switches, reasonLabel, id, t, manager, resolveText, onOpen, onKey } = props
   const [expandedFor, setExpandedFor] = useState<string>()
@@ -68,12 +73,12 @@ export function ResultRow(props: RowProps) {
   const missing = pkg?.availability === 'missing'
   return <li className="dps-result">
     <div className="dps-parent">
-      <button type="button" data-plugin-search-result={id} className="dps-open" onClick={onOpen} onKeyDown={onKey}>
+      <button type="button" data-plugin-search-result={id} className="dps-open"
+        onFocus={revealCard} onClick={onOpen} onKeyDown={onKey}>
         <span className="dps-art" aria-hidden="true"><Artwork src={meta?.icon} item={item?.id} size={36} /></span>
         <Summary title={title} description={description} hit={heading} reasonLabel={reasonLabel}
           version={pkg?.version && props.query.trim() ? manager('versionTag', { version: pkg.version }) : undefined}
           badge={missing && <Tag>{pkg.installed ? manager('statusMissingFiles') : t('notInstalled')}</Tag>} />
-        <IconChevronRightOutlineRegular size={14} aria-hidden="true" />
       </button>
       {switches.bundle(pkg, title)}
     </div>
