@@ -23,12 +23,23 @@ const header = `${body} [data-plugin-header-part="tabs"]`
 const indicator = 'span[aria-hidden="true"]:first-child'
 const button = 'button[role="tab"]'
 
-function layout(ids: string[]) {
-  // The registry already sorted the entries by their order values.
+/** Preserve the existing leading tabs only until the user chooses an order. */
+export function defaultTabOrder(ids: string[]): string[] {
   const leading = ids.filter(id => beforeInstalled.has(id))
-  if (!leading.length || ids.some(id => !id) || new Set(ids).size !== ids.length) return
-  const display = [...leading, ...ids.filter(id => !leading.includes(id))]
-  const indices = display.map(id => ids.indexOf(id))
+  return leading.length ? [...leading, ...ids.filter(id => !beforeInstalled.has(id))] : ids
+}
+
+type Arrange = (ids: string[]) => string[]
+
+function layout(ids: string[], arrange: Arrange) {
+  if (ids.length < 2 || ids.some(id => !id) || new Set(ids).size !== ids.length) return
+  const display = arrange(ids)
+  // An unchanged default delegates to DSH, including its keyboard handling.
+  if (display === ids) return
+  if (display.length !== ids.length || new Set(display).size !== ids.length) return
+  const positions = new Map(ids.map((id, i) => [id, i]))
+  const indices = display.map(id => positions.get(id) ?? -1)
+  if (indices.includes(-1)) return
   const buttons = ids.map(id => `${button}[id$="-${CSS.escape(id)}"]`)
   const children = `${indicator} + ${buttons.join(' + ')}:last-child`
   const wrapper = `${header}:has(> [role="tablist"] > ${children})`
@@ -116,16 +127,17 @@ function moveTab(event: KeyboardEvent, { strip, indices }: NonNullable<ReturnTyp
   target.click()
 }
 
-export function registerTabOrder(slots: SlotRegistry, priority: number) {
+export function registerTabOrder(slots: SlotRegistry, priority: number, useArrange: () => Arrange = () => defaultTabOrder) {
   const subscribe = (notify: () => void) => slots.subscribe('plugins.tab', notify)
   const version = () => slots.getVersion('plugins.tab')
 
   function Order() {
     const revision = useSyncExternalStore(subscribe, version)
+    const arrange = useArrange()
     const plan = useMemo(() => {
       const registered = slots.entries('plugins.tab').map(entry => entry.options.id ?? '')
-      return layout(['installed', ...registered])
-    }, [revision])
+      return layout(['installed', ...registered], arrange)
+    }, [revision, arrange])
     useEffect(() => {
       if (!plan) return
       const disconnect = keepSelectionVisible(plan.strip)
