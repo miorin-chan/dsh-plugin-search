@@ -12,8 +12,9 @@ import { Button, IconCloseFillRegular, IconSearchOutlineRegular, Input } from '@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { LABELS } from './labels.js'
 import { registerPluginTab } from './plugin-tab.js'
-import { ResultRow, highlightTerms } from './results.js'
-import { builtInItems, createSearch, listedBundles, type Result } from './search.js'
+import { ResultRow } from './results.js'
+import { useReasonLabel } from './search-evidence.js'
+import { builtInItems, createSearch, listedBundles, type Result } from '../lib/client/search.js'
 import { CSS } from './styles.js'
 
 const NS = 'dsh-plugin-search'
@@ -99,7 +100,7 @@ export function apply(ctx: Context): void {
       return createSearch(listedBundles(bundles, enabled), builtInItems(items, bundles), ctx.locale.getSnapshot().active, plugins)
     }, [canRead, inventory, version, language])
     const results = useMemo(() => search?.(query) ?? [], [search, query])
-    const terms = useMemo(() => highlightTerms(query), [query])
+    const reasonLabel = useReasonLabel(ctx.locale.getSnapshot().active, t)
     const filtering = query.trim() !== ''
 
     function change(value: string) {
@@ -156,7 +157,7 @@ export function apply(ctx: Context): void {
         {results.map((result, index) => {
           const { target } = result
           const key = target.kind === 'item' ? `item:${target.item.id}` : target.bundle.name
-          return <ResultRow key={key} id={key} result={result} query={query} terms={terms} t={t} manager={manager}
+          return <ResultRow key={key} id={key} result={result} query={query} reasonLabel={reasonLabel} t={t} manager={manager}
             resolveText={text => ctx.locale.resolveText(text)} onOpen={() => open(result)} onKey={event => onKey(event, index)} />
         })}
       </ul>

@@ -4,7 +4,9 @@ import {
   PluginArtworkSearch, PluginArtworkSubagent, PluginArtworkTerminal, Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useId, useState, type KeyboardEventHandler, type ReactNode } from 'react'
-import type { Member, Result, Target } from './search.js'
+import { fuzzySource, type Member, type Result, type Target } from '../lib/client/search.js'
+import { describeMatch, type Match } from '../lib/search-match.js'
+import { marked, MatchReasons, type ReasonLabel } from './search-evidence.js'
 
 const PREVIEW_COUNT = 3
 
@@ -12,24 +14,12 @@ interface RowProps {
   id: string
   result: Result
   query: string
-  terms: RegExp | undefined
+  reasonLabel: ReasonLabel
   t: TranslateNS<'dsh-plugin-search'>
   manager: TranslateNS<'pluginManager'>
   resolveText: LocaleRuntime['resolveText']
   onOpen: () => void
   onKey: KeyboardEventHandler<HTMLButtonElement>
-}
-
-/** Highlight literal occurrences only. The index also accepts fuzzy and translated hits. */
-export function highlightTerms(query: string): RegExp | undefined {
-  const words = query.normalize('NFKC').trim().split(/\s+/u).filter(Boolean)
-  if (!words.length || query.length > 512) return
-  const literals = words.sort((a, b) => b.length - a.length).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  return new RegExp(`(${literals.join('|')})`, 'iu')
-}
-
-function highlighted(text: string, terms?: RegExp): ReactNode {
-  return terms ? text.split(terms).map((part, i) => i % 2 ? <mark key={i}>{part}</mark> : part) : text
 }
 
 function Artwork({ src, item, size }: { src?: string; item?: string; size: number }) {
@@ -44,18 +34,18 @@ function Artwork({ src, item, size }: { src?: string; item?: string; size: numbe
   return size === 15 ? <PluginArtworkSubagent size={size} /> : <PluginArtworkDefault size={size} />
 }
 
-function Summary({ title, description, identifier, terms, badge, version }: {
-  title: string; description?: string; identifier: string; terms?: RegExp; badge?: ReactNode; version?: string
+function Summary({ title, description, hit, reasonLabel, badge, version }: {
+  title: string; description?: string; hit: Match; reasonLabel: ReasonLabel; badge?: ReactNode; version?: string
 }) {
-  const showId = terms?.test(identifier) && identifier !== title && !terms.test(title)
+  const match = describeMatch(hit, title, description, hit.sources.length ? fuzzySource : undefined)
   return <span className="dps-copy">
     <span className="dps-heading">
-      <span className="dps-title">{highlighted(title, terms)}</span>
+      <span className="dps-title">{marked(title, match.title)}</span>
       {version && <span className="dps-version">{version}</span>}
       {badge}
     </span>
-    {description && <span className="dps-description">{highlighted(description, terms)}</span>}
-    {showId && <span className="dps-id">{highlighted(identifier, terms)}</span>}
+    {description && <span className="dps-description">{marked(description, match.description)}</span>}
+    <MatchReasons reasons={match.reasons} label={reasonLabel} />
   </span>
 }
 
@@ -73,11 +63,11 @@ function packageBadge(target: Target, props: RowProps) {
   }
   if (pkg.error) return badgeFor('failed', props)
   if (!pkg.enabled) return badgeFor('off', props)
-  if (props.terms) return badgeFor('enabled', props)
+  if (props.query.trim()) return badgeFor('enabled', props)
 }
 
 export function ResultRow(props: RowProps) {
-  const { result: { target, members }, terms, id, t, manager, resolveText, onOpen, onKey } = props
+  const { result: { target, members, heading }, reasonLabel, id, t, manager, resolveText, onOpen, onKey } = props
   const [expandedFor, setExpandedFor] = useState<string>()
   const expanded = expandedFor === props.query
   const memberList = useId()
@@ -91,8 +81,8 @@ export function ResultRow(props: RowProps) {
     <button type="button" data-plugin-search-result={id} className="dps-result" onClick={onOpen} onKeyDown={onKey}>
       <span className="dps-parent">
         <span className="dps-art" aria-hidden="true"><Artwork src={meta?.icon} item={item?.id} size={36} /></span>
-        <Summary title={title} description={description} identifier={item?.id ?? id} terms={terms}
-          version={pkg?.version && terms ? manager('versionTag', { version: pkg.version }) : undefined}
+        <Summary title={title} description={description} hit={heading} reasonLabel={reasonLabel}
+          version={pkg?.version && props.query.trim() ? manager('versionTag', { version: pkg.version }) : undefined}
           badge={packageBadge(target, props)} />
         <IconChevronRightOutlineRegular size={14} aria-hidden="true" />
       </span>
@@ -100,8 +90,7 @@ export function ResultRow(props: RowProps) {
         <span className="dps-match-count">{t('members', { count: String(members.length) })}</span>
         {visible.map(member => <span className="dps-member" key={member.rowId}>
           <span className="dps-art" aria-hidden="true"><Artwork src={member.icon} size={15} /></span>
-          <Summary title={member.title} description={member.description} terms={terms}
-            identifier={terms?.test(member.moduleName) ? member.moduleName : member.rowId}
+          <Summary title={member.title} description={member.description} hit={member} reasonLabel={reasonLabel}
             badge={badgeFor(member.status, props)} />
         </span>)}
       </span>}

@@ -4,7 +4,8 @@ import { buildMemberOutlineItems, type AggregateMemberRowItem } from '@miorin/ds
 // Public build-time libraries, pinned to DSH 0.3.0-rc.4. See THIRD-PARTY-NOTICES.md.
 // dsh-official-bundles/src/plugin-manager.ts and dsh-util-text-search/src/index.ts.
 import { DESKTOP_ONLY_BUNDLES, HIDDEN_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
-import { localizedValues, TextSearchIndex, type SearchKeys } from '@deepseek-ai/dsh-util-text-search'
+import { TextSearchIndex, type SearchKeys } from '@deepseek-ai/dsh-util-text-search'
+import { aliasesFor, canSplit, combine, fields, matchParts, searchTerms, type Match, type Source } from '../search-match.js'
 
 type BuiltIn = OfficialItem & Pick<BundleInfo['rows'][number], 'meta'>
 export type Target = { kind: 'bundle'; bundle: BundleInfo } | { kind: 'item'; item: BuiltIn }
@@ -14,13 +15,14 @@ export type Member = Pick<AggregateMemberRowItem, 'rowId' | 'moduleName' | 'titl
 
 interface Candidate {
   readonly target: Target
-  readonly keys: SearchKeys
+  readonly sources: readonly Source[]
   readonly member?: Member
 }
 
 export interface Result {
   readonly target: Target
-  readonly members: Member[]
+  readonly heading: Match
+  readonly members: (Member & Match)[]
 }
 
 /** Only registered settings receive a destination, even when their metadata lives in a hidden bundle. */
@@ -62,6 +64,21 @@ function memberDetails(bundle: BundleInfo, plugins: ReadonlyMap<string, PluginIn
   }]))
 }
 
+function searchKeys({ sources }: Candidate): SearchKeys {
+  const fuzzy: string[] = [], substring: string[] = []
+  for (const source of sources) {
+    if (source.kind === 'identifier' || source.kind === 'title') fuzzy.push(source.text)
+    else substring.push(source.text)
+  }
+  return { fuzzy, substring }
+}
+
+/** Ask the same index which name or ID matched when no literal text explains a result. */
+export function fuzzySource(sources: readonly Source[], term: string) {
+  const names = sources.filter(source => source.kind === 'title' || source.kind === 'identifier')
+  return new TextSearchIndex(names, source => ({ fuzzy: [source.text] })).search(term)[0]
+}
+
 /** Rank each hit independently, then show each destination once, in best-hit order. */
 export function createSearch(
   bundles: readonly BundleInfo[], items: readonly BuiltIn[], language: string, plugins: readonly PluginInfo[] = [],
@@ -69,40 +86,56 @@ export function createSearch(
   const live = new Map<string, PluginInfo>(plugins.map(entry => [entry.entryId, entry]))
   const candidates: Candidate[] = items.map(item => ({
     target: { kind: 'item', item },
-    keys: {
-      fuzzy: [item.label, item.id, ...localizedValues(item.meta?.title)],
-      substring: localizedValues(item.meta?.description),
-    },
+    sources: [
+      ...fields('title', item.label), ...fields('title', item.meta?.title),
+      ...fields('description', item.meta?.description), ...fields('identifier', item.id),
+    ],
   }))
   for (const bundle of bundles) {
     const target: Target = { kind: 'bundle', bundle }
     candidates.push({
       target,
-      keys: {
-        fuzzy: [bundle.name, ...localizedValues(bundle.meta?.title)],
-        substring: [bundle.description, ...localizedValues(bundle.meta?.description)],
-      },
+      sources: [
+        ...fields('title', bundle.meta?.title), ...fields('description', bundle.meta?.description),
+        ...fields('description', bundle.description), ...aliasesFor(bundle.name), ...fields('identifier', bundle.name),
+      ],
     })
     const members = memberDetails(bundle, live, language)
     for (const row of bundle.rows) {
       candidates.push({
         target,
-        keys: {
-          fuzzy: [row.rowId, row.moduleName, ...localizedValues(row.meta?.title)],
-          substring: localizedValues(row.meta?.description),
-        },
+        sources: [
+          ...fields('title', row.meta?.title), ...fields('description', row.meta?.description),
+          ...aliasesFor(row.moduleName), ...fields('identifier', row.moduleName), ...fields('identifier', row.rowId),
+        ],
         member: members.get(row.rowId),
       })
     }
   }
-  const index = new TextSearchIndex(candidates, candidate => candidate.keys)
+  const index = new TextSearchIndex(candidates, searchKeys)
   return (query: string): Result[] => {
     const showMembers = query.trim() !== ''
+    const terms = searchTerms(query)
+    const hits = index.search(query)
+    // Add joined Chinese phrases after native hits. Never pool words across sibling rows.
+    const ranked = new Set(hits)
+    if (terms.some(canSplit)) {
+      for (const candidate of candidates) {
+        if (ranked.has(candidate)) continue
+        const text = combine(candidate.sources)
+        if (terms.every(term => matchParts(text, term))) ranked.add(candidate)
+      }
+    }
     const grouped = new Map<Target, Result>()
-    for (const { target, member } of index.search(query)) {
-      const result = grouped.get(target) ?? { target, members: [] }
-      if (showMembers && member) result.members.push(member)
-      grouped.set(target, result)
+    for (const { target, member, sources } of ranked) {
+      let result = grouped.get(target)
+      if (!result) {
+        result = { target, heading: { sources: [], terms }, members: [] }
+        grouped.set(target, result)
+      }
+      if (!showMembers) continue
+      if (member) result.members.push({ ...member, sources, terms })
+      else if (!result.heading.sources.length) grouped.set(target, { ...result, heading: { sources, terms } })
     }
     return [...grouped.values()]
   }

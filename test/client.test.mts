@@ -211,6 +211,37 @@ test('search stays local, opens native pages, preserves a query and ignores IME 
   assert.deepEqual(page.opened[1], ['item', 'shell'])
 })
 
+test('identifies translations, aliases and IDs under the correct summary and clears stale evidence', async t => {
+  const row = { moduleName: '@miorin/dsh-session-rewind', rowId: 'undo-old', meta: {
+    title: { zh: '君子未言', en: 'Left Unsaid' },
+    description: { zh: '退回消息，修改消息', en: 'Restore previous versions of a conversation' },
+  } }
+  const page = setup(t, () => success({ ...pkg, meta: { title: { zh: '会话', en: 'Conversations' } }, rows: [row] }))
+  await page.render()
+  const notes = () => page.find('dsh-search-reason')
+  const marks = () => page.find('dsh-search-mark').map(node => node.children.join(''))
+  await page.type('撤回消息')
+  assert.ok(notes()[0].children.includes('别称'))
+  assert.deepEqual(marks(), ['撤回消息'])
+  await page.type('Unsaid 消息')
+  assert.deepEqual(marks(), ['消息', '消息', 'Unsaid'])
+  assert.ok(notes()[0].children.includes('英语 · 名称'))
+  assert.equal(notes()[0].findByType('bdi').props.lang, 'en')
+  await page.type('previous')
+  assert.ok(notes()[0].children.includes('英语 · 功能说明'))
+  assert.deepEqual(marks(), ['previous'])
+  await page.type('undo-old')
+  assert.ok(notes()[0].children.includes('标识'))
+  assert.deepEqual(marks(), ['undo-old'])
+  await page.type('Conversations')
+  assert.deepEqual(marks(), ['Conversations'])
+  assert.equal(page.find('dps-member').length, 0)
+  await page.key('Escape')
+  assert.deepEqual(marks(), [])
+  assert.deepEqual(notes(), [])
+  assert.equal(page.reads(), 1)
+})
+
 test('a denied list is never queried or retained after access is revoked', async t => {
   const page = setup(t)
   await page.render(false)

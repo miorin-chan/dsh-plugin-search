@@ -4,6 +4,7 @@ const en = {
   denied: 'You don’t have permission to view the plugin list.',
   enter: 'Enter opens the first result', members: 'Matching components · {count}',
   enabled: 'Enabled', more: 'Show {count} more',
+  matchAlias: 'Alias', matchTitle: 'Name', matchDescription: 'Description', matchIdentifier: 'Identifier',
 }
 
 export const LABELS = {
@@ -14,6 +15,7 @@ export const LABELS = {
     denied: '当前无权查看插件列表。',
     enter: '按回车打开第一项', members: '匹配到 {count} 个成员',
     enabled: '已启用', more: '再显示 {count} 个成员',
+    matchAlias: '别称', matchTitle: '名称', matchDescription: '功能说明', matchIdentifier: '标识',
   },
   ja: {
     tab: '検索', placeholder: 'プラグインやコンポーネントを検索', clear: '検索をクリア',
@@ -21,6 +23,7 @@ export const LABELS = {
     denied: 'プラグイン一覧を表示する権限がありません。',
     enter: 'Enter で先頭の結果を開く', members: '一致するコンポーネント · {count} 件',
     enabled: '有効', more: 'さらに {count} 件表示',
+    matchAlias: '別名', matchTitle: '名前', matchDescription: '機能説明', matchIdentifier: '識別子',
   },
   de: {
     tab: 'Suche', placeholder: 'Plugins und Komponenten suchen', clear: 'Suche löschen',
@@ -28,6 +31,7 @@ export const LABELS = {
     denied: 'Sie haben keine Berechtigung, die Plugin-Liste anzuzeigen.',
     enter: 'Eingabe öffnet den ersten Treffer', members: 'Passende Komponenten · {count}',
     enabled: 'Aktiviert', more: '{count} weitere anzeigen',
+    matchAlias: 'Alias', matchTitle: 'Name', matchDescription: 'Beschreibung', matchIdentifier: 'Kennung',
   },
   es: {
     tab: 'Buscar', placeholder: 'Buscar complementos y componentes', clear: 'Borrar búsqueda',
@@ -35,6 +39,7 @@ export const LABELS = {
     denied: 'No tienes permiso para ver la lista de complementos.',
     enter: 'Intro abre el primer resultado', members: 'Componentes coincidentes · {count}',
     enabled: 'Activado', more: 'Mostrar {count} más',
+    matchAlias: 'Alias', matchTitle: 'Nombre', matchDescription: 'Descripción', matchIdentifier: 'Identificador',
   },
   fr: {
     tab: 'Recherche', placeholder: 'Rechercher des plugins et composants', clear: 'Effacer la recherche',
@@ -42,6 +47,7 @@ export const LABELS = {
     denied: 'Vous n’avez pas accès à la liste des plugins.',
     enter: 'Entrée ouvre le premier résultat', members: 'Composants correspondants · {count}',
     enabled: 'Activé', more: 'Afficher {count} de plus',
+    matchAlias: 'Alias', matchTitle: 'Nom', matchDescription: 'Description', matchIdentifier: 'Identifiant',
   },
   pt: {
     tab: 'Pesquisar', placeholder: 'Pesquisar plug-ins e componentes', clear: 'Limpar pesquisa',
@@ -49,6 +55,7 @@ export const LABELS = {
     denied: 'Você não tem permissão para ver a lista de plug-ins.',
     enter: 'Enter abre o primeiro resultado', members: 'Componentes correspondentes · {count}',
     enabled: 'Ativado', more: 'Mostrar mais {count}',
+    matchAlias: 'Apelido', matchTitle: 'Nome', matchDescription: 'Descrição', matchIdentifier: 'Identificador',
   },
   ru: {
     tab: 'Поиск', placeholder: 'Поиск плагинов и компонентов', clear: 'Очистить поиск',
@@ -56,5 +63,6 @@ export const LABELS = {
     denied: 'У вас нет доступа к списку плагинов.',
     enter: 'Enter открывает первый результат', members: 'Найденные компоненты · {count}',
     enabled: 'Включено', more: 'Показать ещё {count}',
+    matchAlias: 'Псевдоним', matchTitle: 'Название', matchDescription: 'Описание', matchIdentifier: 'Идентификатор',
   },
 } satisfies Record<string, typeof en>

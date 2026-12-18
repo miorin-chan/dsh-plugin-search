@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { builtInItems, createSearch, listedBundles } from '../src/client/search.ts'
+import { builtInItems, createSearch, fuzzySource, listedBundles } from '../lib/client/search.js'
+import { describeMatch } from '../lib/search-match.js'
 
 const atlas = {
   name: '@company/toolkit', installed: true, enabled: false,
@@ -38,6 +39,39 @@ test('titles, descriptions, aliases and row identifiers match across locales', (
 
 test('the strongest member match beats weaker package descriptions', () => {
   assert.deepEqual(search('local').map(hit => hit.target.bundle.name), [atlas.name, simple.name])
+})
+
+test('explains ranked matches on packages, root IDs, members and registered settings without pooling sibling words', () => {
+  const heading = (query, title) => describeMatch(search(query)[0].heading, title, '', fuzzySource)
+  assert.deepEqual(heading('toolkit-root', '工具箱').reasons.map(r => r.text), ['toolkit-root'])
+  assert.deepEqual(heading('toolkit', '工具箱').reasons.map(r => [r.language, r.kind]), [['en', 'title']])
+  assert.deepEqual(heading('shell', '终端').reasons.map(r => r.text), ['shell'])
+  assert.deepEqual(heading('verification', '工具箱').reasons, [])
+  const translated = search('verification')[0].members[0]
+  const detail = describeMatch(translated, translated.title)
+  assert.deepEqual(detail.reasons, [{ language: 'fr', kind: 'title', text: 'Vérification', ranges: [{ start: 0, end: 12 }] }])
+  const match = search('重新安装 ＲＥＬＯＡＤ')[0].members[0]
+  const explanation = describeMatch(match, match.title, match.description)
+  assert.deepEqual(explanation.description, [{ start: 5, end: 9 }])
+  assert.deepEqual(explanation.reasons.map(r => [r.language, r.kind, r.text]), [['en', 'title', 'Local Reload']])
+  assert.deepEqual(search('安装审计'), [])
+})
+
+test('describes aliases of standalone plugins and components, including split phrases and fuzzy translations', () => {
+  const pin = { name: '@miorin/dsh-auto-pin-session', enabled: true, installed: true, rows: [],
+    meta: { title: { zh: '入木三分', en: 'Instant Pin' }, description: { zh: '自动将新会话置顶' } } }
+  const row = { rowId: 'undo', moduleName: '@miorin/dsh-session-rewind', meta: { title: { zh: '君子未言', en: 'Left Unsaid' } } }
+  const find = createSearch([pin, { ...atlas, rows: [row] }], [], 'zh')
+  const match = describeMatch(find('自动置顶')[0].heading, '入木三分', pin.meta.description.zh)
+  assert.deepEqual(match.description, [{ start: 0, end: 2 }, { start: 6, end: 8 }])
+  assert.deepEqual(match.reasons.map(r => [r.kind, r.text]), [['alias', '自动置顶']])
+  assert.equal(find('新会话自动置顶')[0].target.bundle, pin)
+  const member = find('撤回消息')[0].members[0]
+  assert.equal(describeMatch(member, member.title).reasons[0].text, '撤回消息')
+  const fuzzy = find('unsd')[0].members[0]
+  const reason = describeMatch(fuzzy, fuzzy.title, '', fuzzySource).reasons[0]
+  assert.equal(reason.language, 'en')
+  assert.equal(reason.ranges.map(r => reason.text.slice(r.start, r.end)).join(''), 'Unsd')
 })
 
 test('different entries with the same display name stay separate under one result', () => {

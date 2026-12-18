@@ -50,13 +50,13 @@ export const CSS = `
   color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; text-wrap: pretty;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
-.dsh-plugin-search .dps-version, .dsh-plugin-search .dps-id {
+.dsh-plugin-search .dps-description:has(mark) { display: block; }
+.dsh-plugin-search .dps-version, .dsh-plugin-search .dsh-search-reason {
   color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 17px; overflow-wrap: anywhere;
 }
-.dsh-plugin-search .dps-id { font-family: ui-monospace, monospace; }
 .dsh-plugin-search .dps-result mark {
-  color: inherit; font-weight: 600; border-radius: 3px;
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent);
+  color: var(--dsw-alias-label-primary); font-weight: 600; border-radius: 3px;
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 24%, transparent);
 }
 .dsh-plugin-search .dps-members {
   display: block; margin: 8px 24px 0 23px; padding-inline-start: 18px;

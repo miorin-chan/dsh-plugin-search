@@ -1,7 +1,6 @@
 # Third-party notices
 
-The client bundles `TextSearchIndex` and `localizedValues`
-from `@deepseek-ai/dsh-util-text-search` 0.3.0-rc.4 (`src/index.ts`),
+The client bundles `TextSearchIndex` from `@deepseek-ai/dsh-util-text-search` 0.3.0-rc.4 (`src/index.ts`),
 `fuzzysort` 4.0.2, and the visibility lists `HIDDEN_BUNDLES` and `DESKTOP_ONLY_BUNDLES`
 from `@deepseek-ai/dsh-official-bundles` 0.3.0-rc.4 (`src/plugin-manager.ts`).
 Card spacing and artwork follow `@deepseek-ai/dsh-client-ui-plugin-manager` 0.3.0-rc.4
