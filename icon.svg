@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="plugin-search-lens" x1="9" y1="6" x2="25" y2="29" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#709EFF"/>
+      <stop offset="1" stop-color="#5054CB"/>
+    </linearGradient>
+  </defs>
+  <g stroke="url(#plugin-search-lens)">
+    <circle cx="15.5" cy="15.5" r="9.5" stroke-width="2.6"/>
+    <path d="m22.6 22.6 6.5 6.5" stroke-width="3.8" stroke-linecap="round"/>
+  </g>
+  <path d="M10.5 13.5h10v1.8a5 5 0 0 1-10 0z" fill="#557BE7"/>
+  <path d="M13.3 10.8v3m4.4-3v3m-2.2 5.5v2.1" stroke="#557BE7" stroke-width="1.8" stroke-linecap="round"/>
+</svg>

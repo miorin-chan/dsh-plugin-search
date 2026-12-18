@@ -1,0 +1,5 @@
+# Activates the bundle. The Host half is inert; the Client half ships through
+# package.json `dsh.client` and carries Plugin search.
+- insert:
+    - id: dsh-plugin-search
+      name: '@miorin/dsh-plugin-search'

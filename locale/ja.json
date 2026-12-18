@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "プラグイン検索",
+    "description": "「プラグイン → 検索」で名前、ID、説明からプラグインやパッケージ内のメンバーを探せます。",
+    "detail": "docs/DETAIL.ja.md"
+  }
+}

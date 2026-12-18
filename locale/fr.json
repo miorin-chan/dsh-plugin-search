@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Recherche de plugins",
+    "description": "Dans Plugins → Recherche, trouvez des plugins et leurs composants par nom, identifiant ou description.",
+    "detail": "docs/DETAIL.fr.md"
+  }
+}

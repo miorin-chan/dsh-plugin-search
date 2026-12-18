@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "插件搜索",
+    "description": "在「插件 → 搜索」中按名称、标识或描述查找插件和包内成员。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

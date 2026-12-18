@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Plugin search",
+    "description": "Find plugins and bundle members by name, ID or description in Plugins → Search.",
+    "detail": "docs/DETAIL.en.md"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Plugin-Suche",
+    "description": "Unter Plugins → Suche finden Sie Plugins und Paketmitglieder nach Name, ID oder Beschreibung.",
+    "detail": "docs/DETAIL.de.md"
+  }
+}
