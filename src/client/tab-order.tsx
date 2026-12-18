@@ -1,6 +1,6 @@
 // Shared by independent bundles via tools/dsh-plugin-ts/sync-template.mts.
 import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from 'react'
 
 // DSH 0.3.0-rc.4, dsh-client-ui-layout's root slot and panel selector.
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -31,11 +31,12 @@ export function defaultTabOrder(ids: string[]): string[] {
 
 type Arrange = (ids: string[]) => string[]
 
-function layout(ids: string[], arrange: Arrange) {
+function layout(ids: string[], arrange: Arrange, hasAction: boolean) {
   if (ids.length < 2 || ids.some(id => !id) || new Set(ids).size !== ids.length) return
   const display = arrange(ids)
-  // An unchanged default delegates to DSH, including its keyboard handling.
-  if (display === ids) return
+  // A trailing action needs a scroll viewport even when DSH owns the order and keys.
+  const reorder = display !== ids
+  if (!reorder && !hasAction) return
   if (display.length !== ids.length || new Set(display).size !== ids.length) return
   const positions = new Map(ids.map((id, i) => [id, i]))
   const indices = display.map(id => positions.get(id) ?? -1)
@@ -44,7 +45,7 @@ function layout(ids: string[], arrange: Arrange) {
   const children = `${indicator} + ${buttons.join(' + ')}:last-child`
   const wrapper = `${header}:has(> [role="tablist"] > ${children})`
   const strip = `${header} > [role="tablist"]:has(> ${children})`
-  const rules = indices.map((original, position) => {
+  const rules = !reorder ? [] : indices.map((original, position) => {
     const tab = `${button}:nth-child(${original + 2})`
     return `${strip} > ${tab} { order: ${position}; }
       ${strip}:has(> ${tab}[aria-selected="true"]) > ${indicator} { transform: translateX(${position * 100}%) !important; }`
@@ -62,25 +63,26 @@ function layout(ids: string[], arrange: Arrange) {
     }
     ${rules.join('\n')}
   `
-  return { strip, indices, css }
+  return { strip, indices, css, reorder }
 }
 
 // Longer translations can overflow. Selecting a saved tab or returning from a
 // detail does not focus its button. Move only the horizontal scroll position,
 // and only when selection or available width changes, never on a user's swipe.
-function keepSelectionVisible(strip: string) {
+function keepSelectionVisible(strip: string, onViewport?: (node: HTMLElement | null) => void) {
   const page = document.querySelector(body)
   if (!page) return
-  let list: HTMLElement | null = null
+  let list: HTMLElement | null | undefined
   function reveal() {
     const viewport = list?.parentElement
     if (!viewport || viewport.scrollWidth <= viewport.clientWidth) return
     const active = list?.querySelector(`${button}[aria-selected="true"]`)
     if (!active) return
     const bounds = viewport.getBoundingClientRect()
+    const inset = parseFloat(getComputedStyle(viewport).scrollPaddingRight) || 0
     const rect = active.getBoundingClientRect()
-    if (rect.left < bounds.left + 2 || rect.right > bounds.right - 2) {
-      viewport.scrollLeft += rect.x + rect.width / 2 - bounds.x - bounds.width / 2
+    if (rect.left < bounds.left + 2 || rect.right > bounds.right - inset - 2) {
+      viewport.scrollLeft += rect.x + rect.width / 2 - bounds.x - (bounds.width - inset) / 2
     }
   }
   const resize = new ResizeObserver(reveal)
@@ -91,6 +93,7 @@ function keepSelectionVisible(strip: string) {
     selection.disconnect()
     resize.disconnect()
     list = next
+    onViewport?.(list?.parentElement ?? null)
     if (!list?.parentElement) return
     selection.observe(list, { subtree: true, attributeFilter: ['aria-selected'] })
     resize.observe(list)
@@ -127,20 +130,23 @@ function moveTab(event: KeyboardEvent, { strip, indices }: NonNullable<ReturnTyp
   target.click()
 }
 
-export function registerTabOrder(slots: SlotRegistry, priority: number, useArrange: () => Arrange = () => defaultTabOrder) {
+export function registerTabOrder(slots: SlotRegistry, priority: number, useArrange: () => Arrange = () => defaultTabOrder,
+  Action?: ComponentType<{ viewport: HTMLElement }>) {
   const subscribe = (notify: () => void) => slots.subscribe('plugins.tab', notify)
   const version = () => slots.getVersion('plugins.tab')
 
   function Order() {
     const revision = useSyncExternalStore(subscribe, version)
+    const [viewport, setViewport] = useState<HTMLElement | null>(null)
     const arrange = useArrange()
     const plan = useMemo(() => {
       const registered = slots.entries('plugins.tab').map(entry => entry.options.id ?? '')
-      return layout(['installed', ...registered], arrange)
+      return layout(['installed', ...registered], arrange, !!Action)
     }, [revision, arrange])
-    useEffect(() => {
+    useLayoutEffect(() => {
       if (!plan) return
-      const disconnect = keepSelectionVisible(plan.strip)
+      const disconnect = keepSelectionVisible(plan.strip, Action && setViewport)
+      if (!plan.reorder) return disconnect
       const onKey = (event: KeyboardEvent) => moveTab(event, plan)
       document.addEventListener('keydown', onKey, true)
       return () => {
@@ -148,7 +154,11 @@ export function registerTabOrder(slots: SlotRegistry, priority: number, useArran
         disconnect?.()
       }
     }, [plan])
-    return plan ? <style>{plan.css}</style> : null
+    if (!plan || (!plan.reorder && !viewport)) return null
+    return <>
+      <style>{plan.css}</style>
+      {Action && viewport && <Action viewport={viewport} />}
+    </>
   }
 
   function TabOrder({ usePanelInfo }: PanelProps) {
