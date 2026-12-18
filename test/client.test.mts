@@ -13,7 +13,8 @@ await import('../client.js')
 assert.equal(registration.id, '@miorin/dsh-plugin-search')
 const plugin = registration.factory(specifier => {
   if (specifier === '@deepseek-ai/dsh-client-ui-primitives') {
-    return new Proxy({ Button: 'button', Input: 'input', Tag: 'span' }, { get: (obj, key) => obj[key] ?? 'svg' })
+    return new Proxy({ Button: 'button', Input: 'input', Tag: 'span', Switch: 'switch', StateDot: 'dot', Toast: 'toast' },
+      { get: (obj, key) => obj[key] ?? 'svg' })
   }
   assert.ok(['react', 'react/jsx-runtime'].includes(specifier), `unexpected external module ${specifier}`)
   return load(specifier)
@@ -24,7 +25,7 @@ const pkg = { name: 'plugin-tools', installed: true, enabled: true, rows: [
 ] }
 const success = (...value) => ({ ok: true, value })
 
-function setup(t, read = () => success(pkg), readRows = async () => success()) {
+function setup(t, read = () => success(pkg), readRows = async () => success(), writes = {}) {
   const listeners = new Map()
   const disposers = []
   const opened = []
@@ -39,7 +40,7 @@ function setup(t, read = () => success(pkg), readRows = async () => success()) {
   }
   const ctx = {
     effect(fn) { disposers.push(fn()) }, on: subscribe,
-    remote: { $on: subscribe, pluginManager: { listBundles: () => read(++reads), listPlugins: readRows } },
+    remote: { $on: subscribe, pluginManager: { listBundles: () => read(++reads), listPlugins: readRows, ...writes } },
     pluginNavigation: { openItem(id) { opened.push(['item', id]) } },
     slots: {
       subscribe, getVersion: slot => slot === 'plugins.tab' ? revision : 0,
@@ -61,7 +62,8 @@ function setup(t, read = () => success(pkg), readRows = async () => success()) {
       subscribe: fn => subscribe('locale', fn), getSnapshot: () => ({ revision: 0, active: 'zh' }),
       resolveText: text => text.zh ?? text,
       register(namespace, value) { assert.equal(namespace, id); labels = value; return () => { labels = undefined } },
-      bind: ns => (key, params) => ns === id ? labels.zh[key].replace('{count}', params?.count) : key,
+      bind: ns => (key, params) => ns === id ? labels.zh[key].replace('{count}', params?.count)
+        : [key, params?.name, params?.reason].filter(Boolean).join(' '),
     },
   }
   plugin.apply(ctx)
@@ -72,10 +74,13 @@ function setup(t, read = () => success(pkg), readRows = async () => success()) {
   assert.equal(Object.keys(labels).length, 8)
   for (const locale of Object.values(labels)) assert.deepEqual(Object.keys(locale).sort(), Object.keys(labels.en).sort())
   assert.equal(reads, 0)
-  const render = async (allowed = true, rowsAllowed = allowed) => act(async () => {
+  const render = async (allowed = true, rowsAllowed = allowed, bundleWrite = allowed, rowWrite = rowsAllowed) => act(async () => {
     const view = createElement(tab.component, {
       openPackage: name => opened.push(['bundle', name]),
-      useRemoteAccess: endpoint => endpoint === 'pluginManager/listPlugins' ? rowsAllowed : allowed,
+      useRemoteAccess: endpoint => ({
+        'pluginManager/listBundles': allowed, 'pluginManager/listPlugins': rowsAllowed,
+        'pluginManager/setBundleEnabled': bundleWrite, 'pluginManager/setPluginEnabled': rowWrite,
+      })[endpoint] ?? false,
     })
     if (tree) tree.update(view)
     else tree = create(view)
@@ -96,6 +101,8 @@ function setup(t, read = () => success(pkg), readRows = async () => success()) {
     replaceTabs: next => act(async () => { tabs = next; revision++; listeners.get('plugins.tab')() }),
     find: className => tree.root.findAllByProps({ className }),
     filter, select: value => act(async () => filter(value).onClick()),
+    switches: () => tree.root.findAllByType('switch').map(node => node.props),
+    notice: () => tree.root.findAllByType('toast')[0]?.props.text,
     results: () => tree.root.findAll(node => Boolean(node.props['data-plugin-search-result'])).map(node => node.props),
     status: () => tree.root.findByProps({ role: 'status' }).children.join(''),
     retry: () => act(async () => tree.root.findByProps({ variant: 'outline' }).props.onClick()),
@@ -264,20 +271,165 @@ test('a denied or unavailable inventory never reports a guessed member status', 
     if (++requests === 1) throw new Error('offline')
     return success({ entryId: 'live', enabled: false })
   })
-  const memberStatus = () => page.find('dps-member')[0].findAllByType('span')
-    .flatMap(node => node.children.filter(child => child === '已停用' || child === '已启用'))
+  const memberStatus = () => page.find('dps-member')[0].findAllByProps({ className: 'dsh-plugin-phase' })
+    .map(node => node.children.at(-1))
   await page.render(true, false)
   await page.type('reload')
   assert.equal(requests, 0)
   assert.deepEqual(memberStatus(), [])
+  assert.doesNotMatch(page.status(), /refreshError/)
   await page.render(true, true)
   assert.equal(requests, 1)
   assert.deepEqual(memberStatus(), [])
-  await act(async () => page.listeners.get('plugin-manager/changed')())
-  assert.deepEqual(memberStatus(), ['已停用'])
+  assert.match(page.status(), /共 1 项 · refreshError/)
+  await page.retry()
+  assert.doesNotMatch(page.status(), /refreshError/)
+  assert.equal(page.input().value, 'reload')
+  assert.deepEqual(memberStatus(), ['partOff'])
   await page.render(true, false)
   assert.equal(requests, 2)
   assert.deepEqual(memberStatus(), [])
+})
+
+const managed = { ...pkg, availability: 'profile', rows: [{ ...pkg.rows[0], entryId: 'inventory-entry' }] }
+const applied = { ok: true, value: { application: 'applied' } }
+
+test('writes the live entry and the bundle separately, then refreshes the active search even without an event', async t => {
+  let enabled = true, selected = true
+  const calls = []
+  const page = setup(t, () => success({ ...managed, enabled: selected }),
+    async () => success({ entryId: 'inventory-entry', enabled, fiberPhase: 'active' }), {
+      async setPluginEnabled(id, next) { calls.push(['row', id, next]); enabled = next; return applied },
+      async setBundleEnabled(name, next) { calls.push(['bundle', name, next]); selected = next; return applied },
+    })
+  await page.render()
+  await page.type('reload')
+  await page.select('enabled')
+  const [bundle, member] = page.switches()
+  assert.equal(bundle.label, 'enableToggle plugin-tools')
+  assert.equal(member.label, 'partToggle 重装本地插件')
+  assert.equal(member.checked, true)
+  assert.equal(page.find('dps-open').some(button => button.findAllByType('switch').length), false)
+  await act(async () => member.onChange(false))
+  assert.deepEqual(calls, [['row', 'inventory-entry', false]])
+  assert.deepEqual(page.results(), [])
+  assert.equal(page.input().value, 'reload')
+  await page.select('disabled')
+  assert.deepEqual(page.switches().map(toggle => toggle.checked), [true, false])
+  await act(async () => page.switches()[0].onChange(false))
+  assert.deepEqual(calls[1], ['bundle', managed.name, false])
+  assert.deepEqual(page.switches().map(toggle => toggle.checked), [false])
+  assert.equal(page.find('dsh-plugin-phase')[1].children.at(-1), 'partOff')
+  assert.deepEqual(page.opened, [])
+  page.find('dps-member')[0].findByType('button').props.onClick()
+  assert.deepEqual(page.opened, [['bundle', managed.name]])
+})
+
+test('shows native fiber phases independently of the saved switch setting', async t => {
+  let phase = 'active'
+  const page = setup(t, () => success(managed), async () => success({
+    entryId: 'inventory-entry', enabled: true, fiberPhase: phase, diagnostic: phase === 'failed' ? 'bad module' : undefined,
+  }))
+  await page.render()
+  await page.type('reload')
+  for (const [fiber, dot, text] of [
+    ['active', 'done', 'rowPhaseActive'], ['pending', 'idle', 'rowPhasePending'], ['loading', 'ongoing', 'rowPhaseLoading'],
+    ['failed', 'error', 'rowPhaseFailed'], ['unloading', 'ongoing', 'rowPhaseUnloading'], [null, 'idle', 'rowStateIdle'],
+  ]) {
+    phase = fiber
+    await act(async () => page.listeners.get('plugin-manager/changed')())
+    const state = page.find('dsh-plugin-phase')[1]
+    assert.equal(state.findByType('dot').props.state, dot)
+    assert.equal(state.children.at(-1), text)
+    assert.equal(page.switches()[1].describedBy, state.props.id)
+    assert.equal(page.switches()[1].checked, true)
+    if (fiber === 'failed') assert.equal(state.props.title, 'bad module')
+  }
+})
+
+test('independent endpoint permissions, Host locks and missing files prevent writes', async t => {
+  const calls = []
+  let bundle = managed
+  let entry = { entryId: 'inventory-entry', enabled: true }
+  const page = setup(t, () => success(bundle), async () => success(entry), {
+    setBundleEnabled: (...args) => calls.push(args), setPluginEnabled: (...args) => calls.push(args),
+  })
+  await page.render(true, true, false, true)
+  await page.type('reload')
+  assert.deepEqual(page.switches().map(toggle => toggle.disabled), [true, false])
+  assert.match(page.switches()[0].title, /无权/)
+  page.switches()[0].onChange(false)
+  await page.render(true, true, true, false)
+  assert.deepEqual(page.switches().map(toggle => toggle.disabled), [false, true])
+  page.switches()[1].onChange(false)
+  bundle = { ...managed, readOnlyReason: 'management-required' }
+  entry = { ...entry, readOnlyReason: 'unaddressable' }
+  await page.render()
+  await act(async () => page.listeners.get('connection/reset')())
+  assert.deepEqual(page.switches().map(toggle => toggle.title), ['reasonManagementRequired', 'reasonUnaddressable'])
+  for (const toggle of page.switches()) { assert.ok(toggle.disabled); toggle.onChange(false) }
+  bundle = { ...managed, error: { code: 'unsupported-platform' }, enabled: false }
+  await act(async () => page.listeners.get('plugin-manager/changed')())
+  assert.equal(page.switches()[0].title, 'reasonUnsupportedPlatform')
+  page.switches()[0].onChange(true)
+  await page.type('')
+  for (const installed of [true, false]) {
+    bundle = { ...managed, installed, official: true, availability: 'missing', installTarget: { spec: 'x' } }
+    await act(async () => page.listeners.get('plugin-manager/changed')())
+    assert.deepEqual(page.switches(), [])
+  }
+  assert.deepEqual(calls, [])
+})
+
+test('pending writes cannot repeat or change siblings, and refresh waits for the Host', async t => {
+  const mutation = Promise.withResolvers(), readBack = Promise.withResolvers()
+  let calls = 0
+  const page = setup(t, n => n === 1 ? success(managed) : readBack.promise,
+    async () => success({ entryId: 'inventory-entry', enabled: true }), {
+      setPluginEnabled() { calls++; return mutation.promise }, setBundleEnabled() { calls++; return applied },
+    })
+  await page.render()
+  await page.type('reload')
+  await act(async () => {
+    const [parent, member] = page.switches()
+    member.onChange(false)
+    member.onChange(false)
+    parent.onChange(false)
+  })
+  assert.equal(calls, 1)
+  assert.deepEqual(page.switches().map(toggle => toggle.disabled), [true, true])
+  assert.equal(page.find('dsh-plugin-phase')[1].findByType('dot').props.state, 'ongoing')
+  await act(async () => mutation.resolve(applied))
+  assert.ok(page.switches()[1].disabled)
+  await act(async () => readBack.resolve(success(managed)))
+  assert.equal(page.switches()[1].disabled, false)
+  assert.ok(page.switches()[1].checked)
+})
+
+test('refusals, lost replies, failures, overrides and restart notices keep the confirmed switch state', async t => {
+  let response
+  const page = setup(t, () => success(managed), async () => success({ entryId: 'inventory-entry', enabled: true }), {
+    async setPluginEnabled() { if (response instanceof Error) throw response; return response },
+  })
+  await page.render()
+  await page.type('reload')
+  for (const [answer, message] of [
+    [{ ok: false, error: { message: 'denied' } }, /failedRowDisable denied/],
+    [new Error('offline'), /failedRowDisable offline/],
+    [{ ok: true, value: { application: 'failed', error: { diagnostic: 'store unavailable' } } }, /failedRowDisable store unavailable/],
+    [{ ok: true, value: { application: 'overridden' } }, /overriddenNotice 重装本地插件/],
+    [{ ok: true, value: { application: 'restart-required', restartReason: 'no-hmr' } }, /restartNotice restartReasonNoHmr/],
+    [{ ok: true, value: { application: 'cancelled' } }, /installCancelledShort/],
+  ]) {
+    response = answer
+    await act(async () => page.switches()[1].onChange(false))
+    assert.match(page.notice(), message)
+    assert.equal(page.switches()[1].disabled, false)
+    assert.ok(page.switches()[1].checked)
+  }
+  response = applied
+  await act(async () => page.switches()[1].onChange(false))
+  assert.equal(page.notice(), undefined)
 })
 
 test('filters without extra requests, remembers state through navigation and updates live switches', async t => {

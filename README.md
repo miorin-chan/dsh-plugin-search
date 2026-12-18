@@ -6,6 +6,13 @@ Open **Plugins → Search** to find a plugin or component by name, package, ID o
 Search works across translations. For example, `重装` can find the local reload plugin in an English interface.
 Use the arrow keys to move through results, Enter to open one and Escape to clear the query.
 
+Use the switch beside a bundle or component to turn it on or off directly in the results.
+The status dot and text show whether a component is running, waiting for dependencies, off or in another state.
+If a bundle is off, turn it on first to manage its components.
+Select a name to open the bundle’s details.
+
+[Example of one component switched off in dark mode (Chinese UI)](docs/search.voice.zh.png)
+
 Choose **Enabled**, **Disabled** or **Not installed** with or without a query.
 Clearing the query keeps the filter. **All** keeps your query and includes built-in settings.
 **Not installed** lists packages available to install from the plugin manager.
@@ -17,7 +24,7 @@ Use **Plugin tab order** to change the order.
 Results highlight the matching words in names and descriptions.
 A note shows the alias, translation or ID that matched.
 For example, `Unsaid` finds **Left Unsaid** in a Chinese interface and shows the English title below the result.
-Results also show package versions and available switch states.
+Matching packages show their versions when available.
 Each package previews up to three matching components.
 Expand the list to see the rest. A disabled component appears under **Disabled** even when its package is enabled.
 Opening a package and going back restores the query and filter.

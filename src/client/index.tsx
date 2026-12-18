@@ -11,6 +11,7 @@ import type {} from '@deepseek-ai/dsh-plugin-manager/types'
 import { Button, IconCloseFillRegular, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { LABELS } from './labels.js'
+import { usePluginSwitches } from './plugin-switches.js'
 import { registerPluginTab } from './plugin-tab.js'
 import { ResultRow } from './results.js'
 import { useReasonLabel } from './search-evidence.js'
@@ -55,6 +56,7 @@ function useInventory(ctx: Context, useRemoteAccess: TabProps['useRemoteAccess']
   const canReadRows = useRemoteAccess('pluginManager/listPlugins')
   const [inventory, setInventory] = useState<Inventory>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const reload = useRef<() => Promise<void>>(undefined)
   useEffect(() => {
     setInventory({ status: 'loading' })
     if (!canRead) return
@@ -66,14 +68,16 @@ function useInventory(ctx: Context, useRemoteAccess: TabProps['useRemoteAccess']
     }
     const changed = ctx.remote.$on('plugin-manager/changed', refresh)
     const reset = ctx.on('connection/reset', refresh)
+    reload.current = refresh
     void refresh()
     return () => {
       generation++
+      reload.current = undefined
       changed()
       reset()
     }
   }, [ctx, canRead, canReadRows, attempt])
-  return { canRead, inventory, retry: () => setAttempt(value => value + 1) }
+  return { canRead, inventory, refresh: () => reload.current?.(), retry: () => setAttempt(value => value + 1) }
 }
 
 export function apply(ctx: Context): void {
@@ -87,7 +91,9 @@ export function apply(ctx: Context): void {
   let lastFilter: SearchFilter = 'all'
 
   function SearchTab({ openPackage, useRemoteAccess }: TabProps) {
-    const { canRead, inventory, retry } = useInventory(ctx, useRemoteAccess)
+    const { canRead, inventory, refresh, retry } = useInventory(ctx, useRemoteAccess)
+    const canSetBundles = useRemoteAccess('pluginManager/setBundleEnabled')
+    const canSetPlugins = useRemoteAccess('pluginManager/setPluginEnabled')
     const version = useSyncExternalStore(subscribeItems, () => ctx.slots.getVersion('plugins.item'))
     const language = useSyncExternalStore(subscribeLocale, () => ctx.locale.getSnapshot().revision)
     const [query, setQuery] = useState(lastQuery)
@@ -95,6 +101,11 @@ export function apply(ctx: Context): void {
     const field = useRef<HTMLInputElement>(null)
     const list = useRef<HTMLUListElement>(null)
     const listId = useId()
+    const switches = usePluginSwitches({
+      manager: ctx.remote.pluginManager, t: manager, enabledLabel: t('enabled'), deniedLabel: t('readOnly'),
+      plugins: inventory.status === 'ready' ? inventory.plugins : [], canSetBundles, canSetPlugins,
+      busy: inventory.status !== 'ready', refresh,
+    })
     const search = useMemo(() => {
       if (!canRead || inventory.status !== 'ready') return
       const items = ctx.slots.entries('plugins.item').flatMap(({ options: { id, label } }) =>
@@ -137,7 +148,7 @@ export function apply(ctx: Context): void {
         open(results[0])
       } else if (event.key === 'ArrowDown' || (event.key === 'ArrowUp' && position >= 0)) {
         const next = position + (event.key === 'ArrowDown' ? 1 : -1)
-        const button = list.current?.children[next]?.querySelector('button')
+        const button = list.current?.children[next]?.querySelector<HTMLButtonElement>('[data-plugin-search-result]')
         event.preventDefault()
         if (next === -1) field.current?.focus()
         else button?.focus()
@@ -145,7 +156,9 @@ export function apply(ctx: Context): void {
     }
 
     if (!canRead) return <p role="status">{t('denied')}</p>
-    const retryRows = inventory.status === 'ready' && inventory.rowsFailed && incomplete
+    const retryRows = inventory.status === 'ready' && inventory.rowsFailed && (incomplete ||
+      results.some(({ target, members }) => target.kind === 'bundle' && target.state === 'enabled' && members.length > 0))
+    const warning = incomplete ? t('stateUnavailable') : retryRows ? manager('refreshError') : ''
     const status = inventory.status !== 'ready' ? manager(inventory.status)
       : results.length ? t('count', { count: String(results.length) })
       : incomplete ? ''
@@ -153,6 +166,7 @@ export function apply(ctx: Context): void {
       : filtering ? t('empty') : manager('empty')
     return <section className="dsh-plugin-search" aria-label={t('tab')}>
       <style>{CSS}</style>
+      {switches.notice}
       <div className="dps-field" role="search">
         <Input type="search" ref={field} autoFocus={focusSearchOnOpen()}
           icon={<IconSearchOutlineRegular size={14} />} className="dps-input" autoComplete="off" spellCheck={false}
@@ -163,7 +177,7 @@ export function apply(ctx: Context): void {
       </div>
       <div className="dps-meta">
         <SearchFilters value={filter} onChange={select} t={t} />
-        <span role="status" aria-atomic="true">{status}{incomplete && `${status ? ' · ' : ''}${t('stateUnavailable')}`}</span>
+        <span role="status" aria-atomic="true">{[status, warning].filter(Boolean).join(' · ')}</span>
         {(inventory.status === 'error' || retryRows) && <Button size="sm" variant="outline" onClick={retry}>{manager('retry')}</Button>}
         {filtering && results.length > 0 && <span className="dps-key">{t('enter')}</span>}
       </div>
@@ -171,7 +185,7 @@ export function apply(ctx: Context): void {
         {results.map((result, index) => {
           const { target } = result
           const key = target.kind === 'item' ? `item:${target.item.id}` : target.bundle.name
-          return <ResultRow key={key} id={key} result={result} query={query} filter={filter} reasonLabel={reasonLabel} t={t} manager={manager}
+          return <ResultRow key={key} id={key} result={result} query={query} filter={filter} switches={switches} reasonLabel={reasonLabel} t={t} manager={manager}
             resolveText={text => ctx.locale.resolveText(text)} onOpen={() => open(result)} onKey={event => onKey(event, index)} />
         })}
       </ul>

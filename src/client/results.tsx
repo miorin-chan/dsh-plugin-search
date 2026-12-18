@@ -4,9 +4,10 @@ import {
   PluginArtworkSearch, PluginArtworkSubagent, PluginArtworkTerminal, Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useId, useState, type KeyboardEventHandler, type ReactNode } from 'react'
-import { fuzzySource, type Result, type Target } from '../lib/client/search.js'
+import { fuzzySource, type Result } from '../lib/client/search.js'
 import { describeMatch, type Match } from '../lib/search-match.js'
-import type { SearchFilter, SearchState } from '../lib/search-state.js'
+import type { SearchFilter } from '../lib/search-state.js'
+import type { PluginSwitches } from './plugin-switches.js'
 import { marked, MatchReasons, type ReasonLabel } from './search-evidence.js'
 
 const PREVIEW_COUNT = 3
@@ -16,6 +17,7 @@ interface RowProps {
   result: Result
   query: string
   filter: SearchFilter
+  switches: PluginSwitches
   reasonLabel: ReasonLabel
   t: TranslateNS<'dsh-plugin-search'>
   manager: TranslateNS<'pluginManager'>
@@ -51,23 +53,8 @@ function Summary({ title, description, hit, reasonLabel, badge, version }: {
   </span>
 }
 
-function badgeFor(state: SearchState | undefined, { t, manager }: RowProps, failed = false) {
-  return <>
-    {state && <Tag tone={state === 'enabled' ? 'success' : undefined}>{t(state)}</Tag>}
-    {failed && <Tag tone="warning">{manager('statusProblem')}</Tag>}
-  </>
-}
-
-function packageBadge(target: Target, props: RowProps) {
-  if (target.kind !== 'bundle') return
-  const pkg = target.bundle
-  if (pkg.availability === 'missing' && pkg.installed) return <Tag>{props.manager('statusMissingFiles')}</Tag>
-  const compact = !props.query.trim() && props.filter === 'all'
-  return badgeFor(compact && target.state === 'enabled' ? undefined : target.state, props, !!pkg.error)
-}
-
 export function ResultRow(props: RowProps) {
-  const { result: { target, members, heading }, reasonLabel, id, t, manager, resolveText, onOpen, onKey } = props
+  const { result: { target, members, heading }, switches, reasonLabel, id, t, manager, resolveText, onOpen, onKey } = props
   const [expandedFor, setExpandedFor] = useState<string>()
   const selection = `${props.filter}/${props.query}`
   const expanded = expandedFor === selection
@@ -78,24 +65,32 @@ export function ResultRow(props: RowProps) {
   const meta = item?.meta ?? pkg?.meta
   const description = (meta?.description && resolveText(meta.description)) || (item ? manager('basicTitle') : pkg?.description)
   const visible = expanded ? members : members.slice(0, PREVIEW_COUNT)
-  return <li>
-    <button type="button" data-plugin-search-result={id} className="dps-result" onClick={onOpen} onKeyDown={onKey}>
-      <span className="dps-parent">
+  const missing = pkg?.availability === 'missing'
+  return <li className="dps-result">
+    <div className="dps-parent">
+      <button type="button" data-plugin-search-result={id} className="dps-open" onClick={onOpen} onKeyDown={onKey}>
         <span className="dps-art" aria-hidden="true"><Artwork src={meta?.icon} item={item?.id} size={36} /></span>
         <Summary title={title} description={description} hit={heading} reasonLabel={reasonLabel}
           version={pkg?.version && props.query.trim() ? manager('versionTag', { version: pkg.version }) : undefined}
-          badge={packageBadge(target, props)} />
+          badge={missing && <Tag>{pkg.installed ? manager('statusMissingFiles') : t('notInstalled')}</Tag>} />
         <IconChevronRightOutlineRegular size={14} aria-hidden="true" />
-      </span>
-      {visible.length > 0 && <span className="dps-members" id={memberList}>
-        <span className="dps-match-count">{t('members', { count: String(members.length) })}</span>
-        {visible.map(member => <span className="dps-member" key={member.rowId}>
-          <span className="dps-art" aria-hidden="true"><Artwork src={member.icon} size={15} /></span>
-          <Summary title={member.title} description={member.description} hit={member} reasonLabel={reasonLabel}
-            badge={badgeFor(member.state, props, member.failed)} />
-        </span>)}
-      </span>}
-    </button>
+      </button>
+      {switches.bundle(pkg, title)}
+    </div>
+    {visible.length > 0 && <div className="dps-members" id={memberList}>
+      <span className="dps-match-count">{t('members', { count: String(members.length) })}</span>
+      {visible.map(member => {
+        const toggle = switches.row(pkg, member.rowId, member.title)
+        return <div className="dps-member" key={member.rowId}>
+          <button type="button" className="dps-open" onClick={onOpen} onKeyDown={onKey}>
+            <span className="dps-art" aria-hidden="true"><Artwork src={member.icon} size={15} /></span>
+            <Summary title={member.title} description={member.description} hit={member} reasonLabel={reasonLabel}
+              badge={(member.metaError || (!toggle && member.failed)) && <Tag tone="warning">{manager('statusProblem')}</Tag>} />
+          </button>
+          {toggle}
+        </div>
+      })}
+    </div>}
     {members.length > PREVIEW_COUNT && <Button size="sm" className="dps-more" aria-controls={memberList}
       aria-expanded={expanded} onKeyDown={onKey} onClick={() => setExpandedFor(expanded ? undefined : selection)}>
       {expanded ? manager('versionsCollapse') : t('more', { count: String(members.length - PREVIEW_COUNT) })}

@@ -10,7 +10,7 @@ import { memberState, type SearchFilter, type SearchState } from '../search-stat
 
 type BuiltIn = OfficialItem & Pick<BundleInfo['rows'][number], 'meta'>
 export type Target = { kind: 'bundle'; bundle: BundleInfo; state?: SearchState } | { kind: 'item'; item: BuiltIn }
-type Member = Pick<AggregateMemberRowItem, 'rowId' | 'moduleName' | 'title' | 'description' | 'icon'> & {
+type Member = Pick<AggregateMemberRowItem, 'rowId' | 'moduleName' | 'title' | 'description' | 'icon' | 'metaError'> & {
   readonly state?: SearchState
   readonly failed: boolean
 }
@@ -58,18 +58,15 @@ function memberDetails(bundle: BundleInfo, plugins: ReadonlyMap<string, PluginIn
   if (!rows.length) return new Map<string, Member>()
   const packages = new Set(rows.map(({ moduleName }) =>
     moduleName.split('/').slice(0, moduleName.startsWith('@') ? 2 : 1).join('/')))
-  const entries = rows.flatMap(row => {
-    const live = row.entryId && plugins.get(row.entryId)
-    if (!live) return []
-    // Atlas only needs the error phase here. Transient phases vary across DSH releases.
-    return [{ entryId: live.entryId, enabled: live.enabled, fiberPhase: live.fiberPhase === 'failed' ? 'failed' as const : null }]
-  })
-  const items = buildMemberOutlineItems([{ name: bundle.name, rows }], entries, bundle.name, [...packages], [], language)
-  return new Map<string, Member>(items.map(item => [item.rowId, {
-    ...item,
-    state: memberState(parent, item.entryId ? plugins.get(item.entryId)?.enabled : undefined),
-    failed: !!(item.failed || item.metaError),
-  }]))
+  // Atlas resolves display metadata. Use the same live inventory as the switches for state.
+  const items = buildMemberOutlineItems([{ name: bundle.name, rows }], [], bundle.name, [...packages], [], language)
+  return new Map<string, Member>(items.map(({ entryId, rowId, moduleName, title, description, icon, metaError }) => {
+    const live = entryId ? plugins.get(entryId) : undefined
+    return [rowId, {
+      rowId, moduleName, title, description, icon, metaError,
+      state: memberState(parent, live?.enabled), failed: live?.fiberPhase === 'failed',
+    }]
+  }))
 }
 
 function searchKeys({ sources }: Candidate): SearchKeys {
