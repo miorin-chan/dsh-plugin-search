@@ -16,6 +16,12 @@
 
 [深色模式下单独关闭 SenseVoice 本地识别](docs/search.voice.zh.png)
 
+## 实拍截图
+
+![插件搜索「翻译」的结果与高亮匹配](docs/assets/screenshots/main-light.png)
+
+[深色模式主图](docs/assets/screenshots/main-dark.png)
+
 可以直接按 **已启用**、**已停用** 或 **未安装** 筛选，也可以同时输入关键词。
 清空关键词会保留筛选，选择 **全部** 会保留关键词，并显示内置配置项。
 **未安装** 只列出插件管理页能打开的待安装项。

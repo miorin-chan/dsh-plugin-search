@@ -13,7 +13,11 @@ Click the icon, name, description or empty space in a bundle or built-in setting
 Selecting a component opens its bundle.
 Expanding a list or using a switch keeps you on the Search tab.
 
-[Example of one component switched off in dark mode (Chinese UI)](docs/search.voice.zh.png)
+## Screenshots
+
+![Plugin search results for translate with highlighted matches](docs/assets/screenshots/main-en-light.png)
+
+[Dark mode](docs/assets/screenshots/main-en-dark.png)
 
 Choose **Enabled**, **Disabled** or **Not installed** with or without a query.
 Clearing the query keeps the filter. **All** keeps your query and includes built-in settings.
