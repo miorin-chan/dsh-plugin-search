@@ -15,9 +15,9 @@ Expanding a list or using a switch keeps you on the Search tab.
 
 ## Screenshots
 
-![Plugin search results for translate with highlighted matches](docs/assets/screenshots/main-en-light.png)
-
-[Dark mode](docs/assets/screenshots/main-en-dark.png)
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-en-dark.png">
+<img width="790" alt="Plugin search results for translate with highlighted matches"
+src="docs/assets/screenshots/main-en-light.png"> </picture>
 
 Choose **Enabled**, **Disabled** or **Not installed** with or without a query.
 Clearing the query keeps the filter. **All** keeps your query and includes built-in settings.

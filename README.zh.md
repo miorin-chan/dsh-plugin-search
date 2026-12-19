@@ -12,15 +12,10 @@
 点击包或内置配置项的图标、名称、说明或行内留白可打开详情。
 点击成员名称可打开所属包的详情。使用开关或展开更多成员时，页面停留在搜索结果。
 
-![搜索 Unsaid 后按下方向键，焦点框围住所属包。成员「君子未言」显示运行中，英语名称中的 Unsaid 高亮。](docs/search.zh.png)
-
-[深色模式下单独关闭 SenseVoice 本地识别](docs/search.voice.zh.png)
-
 ## 实拍截图
 
-![插件搜索「翻译」的结果与高亮匹配](docs/assets/screenshots/main-light.png)
-
-[深色模式主图](docs/assets/screenshots/main-dark.png)
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img
+width="790" alt="插件搜索「翻译」的结果与高亮匹配" src="docs/assets/screenshots/main-light.png"> </picture>
 
 可以直接按 **已启用**、**已停用** 或 **未安装** 筛选，也可以同时输入关键词。
 清空关键词会保留筛选，选择 **全部** 会保留关键词，并显示内置配置项。
