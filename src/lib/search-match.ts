@@ -5,6 +5,7 @@ const featureTerms = new Map<string, string>([
   ['@miorin/dsh-preview-file-navigation', '文件管理器 文件树 打开文件 查找文件 file explorer'],
   ['@miorin/dsh-workspace-title-badge', '工作区徽标 工作区标记 标题栏 项目名'],
   ['@miorin/dsh-workspace-default-preset', '默认模式 默认智能体'],
+  ['@miorin/dsh-workspace-after-archive', '归档后新建 留在当前工作区 归档会话 archive new session'],
   ['@miorin/dsh-next-actions', '后续操作 推荐问题 快捷回复 follow-up'],
   ['@miorin/dsh-session-caesura', '私人笔记 会话备注 结束语 总结 closing notes'],
   ['@miorin/dsh-agent-preset-switch', '切换预设 切换智能体 智能体预设'],
