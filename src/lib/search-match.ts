@@ -18,6 +18,7 @@ const featureTerms = new Map<string, string>([
   ['@miorin/dsh-session-draft', '草稿标记 未发消息'],
   ['@miorin/dsh-session-workspace-label', '会话列表 工作区名称 时间戳'],
   ['@miorin/dsh-watched-sessions', '收藏会话 固定会话 关注会话 favorites bookmarks'],
+  ['@miorin/dsh-approval-inbox', '审批收件箱 跨会话审批 审批队列 工具审批 pending approvals'],
   ['@miorin/dsh-background-jobs-sidebar', '后台进程 后台命令 background tasks'],
   ['@miorin/dsh-collapsed-sidebar-status', '折叠侧栏 收起侧栏 数量 角标'],
   ['@miorin/dsh-repo-atelier', '版本控制 版本管理 代码仓库 查看改动 分支管理 VCS jj'],
@@ -39,6 +40,7 @@ const featureTerms = new Map<string, string>([
   ['@miorin/dsh-plugin-security-audit', '安全检查 更新风险 security review'],
   ['@miorin/dsh-swipe-back', '右滑返回 返回手势'],
   ['@miorin/dsh-ios-top-clearance', '刘海 状态栏 安全区 safe area'],
+  ['@miorin/dsh-mobile-composer-focus', '禁止自动聚焦 取消自动聚焦 弹出键盘 软键盘 手机键盘 mobile keyboard autofocus'],
   ['@miorin/dsh-byo-service-hosts', '托管服务 终端 herdr wezterm tmux pm2'],
   ['@miorin/dsh-acp-agents', '外部智能体 子代理 外部代理 多轮会话'],
 ])
