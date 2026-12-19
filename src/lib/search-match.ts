@@ -7,7 +7,7 @@ const featureTerms = new Map<string, string>([
   ['@miorin/dsh-workspace-default-preset', '默认模式 默认智能体'],
   ['@miorin/dsh-next-actions', '后续操作 推荐问题 快捷回复 follow-up'],
   ['@miorin/dsh-session-caesura', '私人笔记 会话备注 结束语 总结 closing notes'],
-  ['@miorin/dsh-preset-switch', '切换预设 切换智能体 agent preset'],
+  ['@miorin/dsh-agent-preset-switch', '切换预设 切换智能体 agent preset'],
   ['@miorin/dsh-session-sounds', '提示音 通知音 响铃 音效 完成通知 审批通知 notification chime'],
   ['@miorin/dsh-session-title-history', '旧标题 恢复标题 改名 重命名 rename restore'],
   ['@miorin/dsh-session-rewind', '撤回消息 撤销 回滚 对话 重发 重新编辑 undo rollback unsend'],
