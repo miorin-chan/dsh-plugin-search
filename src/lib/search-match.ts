@@ -19,6 +19,7 @@ const featureTerms = new Map<string, string>([
   ['@miorin/dsh-session-draft', '草稿标记 未发消息'],
   ['@miorin/dsh-session-workspace-label', '会话列表 工作区名称 时间戳'],
   ['@miorin/dsh-watched-sessions', '收藏会话 固定会话 关注会话 favorites bookmarks'],
+  ['@miorin/dsh-activity-hub', '中控台 侧栏中控台 活动中心 审批 后台任务 activity hub control hub'],
   ['@miorin/dsh-approval-inbox', '审批收件箱 跨会话审批 审批队列 工具审批 pending approvals'],
   ['@miorin/dsh-background-jobs-sidebar', '后台进程 后台命令 background tasks'],
   ['@miorin/dsh-collapsed-sidebar-status', '折叠侧栏 收起侧栏 数量 角标'],
