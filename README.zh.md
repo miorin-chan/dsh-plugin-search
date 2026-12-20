@@ -15,7 +15,7 @@
 ## 实拍截图
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img
-width="800" alt="插件搜索「翻译」的结果与高亮匹配" src="docs/assets/screenshots/main-light.png"> </picture>
+width="790" alt="插件搜索「翻译」的结果与高亮匹配" src="docs/assets/screenshots/main-light.png"> </picture>
 
 可以直接按 **已启用**、**已停用** 或 **未安装** 筛选，也可以同时输入关键词。
 清空关键词会保留筛选，选择 **全部** 会保留关键词，并显示内置配置项。
