@@ -6,15 +6,12 @@ from `@deepseek-ai/dsh-official-bundles` 0.3.0-rc.4 (`src/plugin-manager.ts`).
 Card spacing and artwork follow `@deepseek-ai/dsh-client-ui-plugin-manager` 0.3.0-rc.4
 (`src/client/PluginManagerPage.tsx` and `PluginManagerPage.module.css`).
 The host provides React and the controls and icons from `@deepseek-ai/dsh-client-ui-primitives` at runtime.
-Member details use `buildMemberOutlineItems` from `@miorin/dsh-aggregate` 0.1.1 (`src/runtime/controller.ts`).
 
 MIT License
 
 Copyright (c) 2026 DeepSeek
 
 Copyright (c) 2018 Stephen Kamenar (fuzzysort)
-
-Copyright (c) 2026 dsh-atlas-runtime contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software
 and associated documentation files (the "Software"), to deal in the Software without restriction,

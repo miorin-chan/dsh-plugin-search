@@ -50,9 +50,6 @@ importers:
       '@deepseek-ai/dsh-util-text-search':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
-      '@miorin/dsh-aggregate':
-        specifier: 0.1.1
-        version: 0.1.1
       '@types/node':
         specifier: 22.20.5
         version: 22.20.5
@@ -553,11 +550,6 @@ packages:
   '@eslint-community/regexpp@4.12.4':
     resolution: {integrity: sha512-1qH3WeISXHFS8P3QI0lntHlMrlfTh1OarxlRbPNDEkSCqoyXC3apBE7MDyRKOL8HpuW48aQtff30wvEFww/4ww==}
     engines: {node: ^12.0.0 || ^14.0.0 || >=16.0.0}
-
-  '@miorin/dsh-aggregate@0.1.1':
-    resolution: {integrity: sha512-fZaCSZ6wBmOHYARRKSkXus34oIU6XixjEThMw42n4KqDCn2EnY2tkN7yjBbR1K5nDzM7z7lX9htchZjTOLcNAw==}
-    engines: {node: ^22.18.0 || >=24.11.0}
-    hasBin: true
 
   '@sec-ant/readable-stream@0.4.1':
     resolution: {integrity: sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg==}
@@ -1228,8 +1220,6 @@ snapshots:
     optional: true
 
   '@eslint-community/regexpp@4.12.4': {}
-
-  '@miorin/dsh-aggregate@0.1.1': {}
 
   '@sec-ant/readable-stream@0.4.1': {}
 

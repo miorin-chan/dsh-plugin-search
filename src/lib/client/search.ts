@@ -1,6 +1,5 @@
 import type { BundleInfo, PluginInfo } from '@deepseek-ai/dsh-api-remotes/client'
 import type { OfficialItem } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import { buildMemberOutlineItems, type AggregateMemberRowItem } from '@miorin/dsh-aggregate/controller'
 // Public build-time libraries, pinned to DSH 0.3.0-rc.4. See THIRD-PARTY-NOTICES.md.
 // dsh-official-bundles/src/plugin-manager.ts and dsh-util-text-search/src/index.ts.
 import { DESKTOP_ONLY_BUNDLES, HIDDEN_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
@@ -13,7 +12,14 @@ export const FILTERS = [...SEARCH_FILTERS, 'local', 'hidden'] as const
 export type SearchFilter = typeof FILTERS[number]
 type BuiltIn = OfficialItem & Pick<BundleInfo['rows'][number], 'meta'>
 export type Target = { kind: 'bundle' | 'hidden'; bundle: BundleInfo; state?: SearchState } | { kind: 'item'; item: BuiltIn }
-type Member = Pick<AggregateMemberRowItem, 'rowId' | 'moduleName' | 'title' | 'description' | 'icon' | 'metaError'> & {
+type LocalizedText = string | Readonly<Record<string, string>>
+type Member = {
+  readonly rowId: string
+  readonly moduleName: string
+  readonly title: string
+  readonly description?: string
+  readonly icon?: string
+  readonly metaError?: string
   readonly state?: SearchState
   readonly phase?: PluginInfo['fiberPhase']
   readonly failed: boolean
@@ -61,24 +67,49 @@ function bundleState(bundle: BundleInfo): SearchState | undefined {
   return bundle.enabled ? 'enabled' : 'disabled'
 }
 
+function packageNameOf(specifier: string): string {
+  const parts = specifier.split('/')
+  return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]
+}
+
+function localizedText(text: LocalizedText | undefined, locale: string | undefined): string | undefined {
+  if (typeof text === 'string') return text === '' ? undefined : text
+  if (text === undefined || typeof text !== 'object') return undefined
+  if (locale) {
+    const exact = text[locale]
+    if (typeof exact === 'string' && exact !== '') return exact
+    const base = locale.split('-')[0]
+    if (base && typeof text[base] === 'string' && text[base] !== '') return text[base]
+  }
+  return typeof text.en === 'string' && text.en !== '' ? text.en : undefined
+}
+
 function memberDetails(bundle: BundleInfo, plugins: ReadonlyMap<string, PluginInfo>, language: string, hidden: boolean) {
   const parent = bundleState(bundle)
   // Internal packages have no detail page. Include their own root entries and keep subpaths distinguishable.
   const rows = bundle.rows.filter(row => hidden || row.moduleName !== bundle.name)
     .map(row => row.moduleName?.trim() ? row : { ...row, moduleName: row.rowId })
   if (!rows.length) return new Map<string, Member>()
-  const packages = new Set(rows.map(({ moduleName }) =>
-    moduleName.split('/').slice(0, moduleName.startsWith('@') ? 2 : 1).join('/')))
-  // Atlas resolves display metadata. Use the same live inventory as the switches for state.
-  const items = buildMemberOutlineItems([{ name: bundle.name, rows }], [], bundle.name, [...packages], [], language)
-  return new Map<string, Member>(items.map(({ entryId, rowId, moduleName, member, title, description, icon, metaError }) => {
-    const live = entryId ? plugins.get(entryId) : undefined
-    return [rowId, {
-      rowId, moduleName, description, icon, metaError,
-      title: hidden && (title === member || !title.trim()) ? moduleName : title,
-      state: memberState(parent, live?.enabled), phase: live?.fiberPhase, failed: live?.fiberPhase === 'failed',
-    }]
-  }))
+  const details = new Map<string, Member>()
+  for (const row of rows) {
+    const owner = packageNameOf(row.moduleName)
+    const live = row.entryId ? plugins.get(row.entryId) : undefined
+    const resolved = localizedText(row.meta?.title, language) ?? owner
+    const description = localizedText(row.meta?.description, language)
+    const icon = typeof row.meta?.icon === 'string' && row.meta.icon !== '' ? row.meta.icon : undefined
+    details.set(row.rowId, {
+      rowId: row.rowId,
+      moduleName: row.moduleName,
+      ...(description !== undefined ? { description } : {}),
+      ...(icon !== undefined ? { icon } : {}),
+      ...(row.meta?.error !== undefined ? { metaError: row.meta.error } : {}),
+      title: hidden && (resolved === owner || !resolved.trim()) ? row.moduleName : resolved,
+      state: memberState(parent, live?.enabled),
+      phase: live?.fiberPhase,
+      failed: live?.fiberPhase === 'failed',
+    })
+  }
+  return details
 }
 
 function searchKeys({ sources }: Candidate): SearchKeys {
