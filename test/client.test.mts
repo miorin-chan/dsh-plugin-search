@@ -103,6 +103,7 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
       { catalog, busy, children: createElement('main', { className: 'daily' }) }),
     find: className => tree.root.findAllByProps({ className }),
     filter, select: value => act(async () => filter(value).onClick()),
+    images: () => tree.root.findAllByType('img').map(node => node.props.src),
     switches: () => tree.root.findAllByType('switch').map(node => node.props),
     trash: () => tree.root.findAll(node => node.type === 'button' && node.props['data-plugin-uninstall']).map(node => node.props),
     dialog: () => tree.root.findByType('modal').props,
@@ -217,6 +218,20 @@ test('the embedded search includes localized categories and suggestions, even wi
   assert.deepEqual(names(), ['new-plugin'])
   await page.type('其他分类')
   assert.deepEqual(names(), [])
+})
+
+test('a catalog icon fills in only where the native list has none', async t => {
+  const offline = 'data:image/svg+xml,catalog'
+  const native = { ...pkg, meta: { icon: 'native.svg' } }
+  const shown = async (item, icon) => {
+    const page = setup(t, () => success(item))
+    await page.embed(catalog.map(entry => ({ ...entry, icon })))
+    await page.type('工作流')
+    return page.images()
+  }
+  assert.deepEqual(await shown(native, offline), ['native.svg', offline])
+  assert.deepEqual(await shown(pkg, offline), [offline, offline])
+  assert.deepEqual(await shown(pkg), [])
 })
 
 test('a native missing package and a catalog hit use one discovery action until installed', async t => {

@@ -110,7 +110,7 @@ export function ResultRow(props: RowProps) {
   return <li className="dps-result">
     <div className="dps-parent">
       {content(<>
-        <span className="dps-art" aria-hidden="true"><Artwork src={meta?.icon} item={item?.id} size={36} /></span>
+        <span className="dps-art" aria-hidden="true"><Artwork src={meta?.icon || catalog?.icon} item={item?.id} size={36} /></span>
         <Summary title={title} description={description} hit={heading} reasonLabel={reasonLabel}
           identifiers={hidden ? [id] : undefined}
           version={pkg?.version && props.query.trim() ? manager('versionTag', { version: pkg.version }) : undefined}

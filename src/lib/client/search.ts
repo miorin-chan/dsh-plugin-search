@@ -16,6 +16,7 @@ export interface CatalogEntry {
   readonly title: string
   readonly description: string
   readonly keywords: readonly string[]
+  readonly icon?: string
   readonly installed: boolean
 }
 export type Target = { kind: 'bundle' | 'hidden'; bundle: BundleInfo; state?: SearchState; catalog?: CatalogEntry }
