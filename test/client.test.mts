@@ -205,6 +205,20 @@ test('catalog keywords augment native packages and group unique results in keybo
   assert.deepEqual(names(), [])
 })
 
+test('the embedded search includes localized categories and suggestions, even with a native package', async t => {
+  const page = setup(t)
+  await page.embed(catalog.map(entry => ({ ...entry, keywords: [...entry.keywords, '侧栏工具', '找回昨天的对话'] })))
+  const names = () => page.results().map(row => row['data-plugin-search-result'])
+  await page.type('侧栏工具')
+  assert.deepEqual(names(), [pkg.name, 'new-plugin'])
+  await page.type('昨天的对话 工作流')
+  assert.deepEqual(names(), [pkg.name, 'new-plugin'])
+  await page.select('notInstalled')
+  assert.deepEqual(names(), ['new-plugin'])
+  await page.type('其他分类')
+  assert.deepEqual(names(), [])
+})
+
 test('a native missing package and a catalog hit use one discovery action until installed', async t => {
   const missing = { name: 'new-plugin', official: true, installed: false, enabled: false, availability: 'missing', rows: [] }
   let current = missing
