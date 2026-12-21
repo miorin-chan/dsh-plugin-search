@@ -30,7 +30,7 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
   const listeners = new Map()
   const disposers = []
   const opened = []
-  let detail, labels, tree, Panel
+  let detail, labels, tree, Engine
   let reads = 0
   function subscribe(key, fn) {
     assert.ok(!listeners.has(key))
@@ -41,8 +41,9 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
     effect(fn) { disposers.push(fn()) }, on: subscribe,
     provide(name, service) {
       assert.equal(name, 'atlasPluginSearch')
-      Panel = service.Panel
-      disposers.push(() => { Panel = undefined })
+      assert.deepEqual(Object.keys(service), ['Engine'])
+      Engine = service.Engine
+      disposers.push(() => { Engine = undefined })
     },
     remote: { $on: subscribe, pluginManager: { listBundles: () => read(++reads), listPlugins: readRows, ...writes } },
     pluginNavigation: { openItem(id) { opened.push(['item', id]) }, openBundle(name) { opened.push(['bundle', name]) } },
@@ -66,7 +67,7 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
   }
   plugin.apply(ctx)
   assert.equal(typeof detail, 'function')
-  assert.equal(typeof Panel, 'function')
+  assert.equal(typeof Engine, 'function')
   assert.equal(Object.keys(labels).length, 8)
   for (const locale of Object.values(labels)) {
     assert.deepEqual(Object.keys(locale).sort(), Object.keys(labels.en).sort())
@@ -74,7 +75,7 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
   }
   assert.equal(reads, 0)
   const render = async (allowed = true, rowsAllowed = allowed, bundleWrite = allowed, rowWrite = rowsAllowed, remove = allowed, embed) => act(async () => {
-    const view = createElement(embed ? Panel : detail, {
+    const view = createElement(embed ? Engine : detail, {
       ...(embed ? { ...embed, openPackage: name => opened.push(['native', name]), openDiscovery: name => opened.push(['discovery', name]) }
         : { subject: { kind: 'bundle', pkg: { name: registration.id } } }),
       useRemoteAccess: endpoint => ({
@@ -86,6 +87,16 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
     if (tree) tree.update(view)
     else tree = create(view)
   })
+  // Universe owns the field and the filters. This host does the same with the smallest possible page.
+  let asked, answer
+  const host = (catalog, busy, allowed) => render(allowed, allowed, allowed, allowed, allowed, {
+    ...asked, catalog, busy, offer: name => createElement('i', {}, name), field: { current: null }, clear: () => { asked.query = '' },
+    children(value) {
+      answer = value
+      return createElement('main', {}, value.results ?? createElement('p', { className: 'daily' },
+        [...new Map(catalog.map(entry => [entry.name, entry])).values()].map(entry => createElement('b', { key: entry.name, id: entry.name }, value.control?.(entry.name, entry.title)))))
+    },
+  })
   const input = () => tree.root.findByType('input').props
   const filter = value => tree.root.findByProps({ 'data-search-filter': value }).props
   const unmount = async () => act(async () => { tree?.unmount(); tree = undefined })
@@ -94,13 +105,21 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
     assert.equal(listeners.size, 0)
     for (const dispose of disposers.reverse()) dispose()
     assert.equal(detail, undefined)
-    assert.equal(Panel, undefined)
+    assert.equal(Engine, undefined)
     assert.equal(labels, undefined)
   })
-  return {
+  const page = {
     render, unmount, input, opened, listeners, detail, reads: () => reads,
-    embed: (catalog, busy = false, allowed = true) => render(allowed, allowed, allowed, allowed, allowed,
-      { catalog, busy, children: createElement('main', { className: 'daily' }) }),
+    async embed(catalog, busy = false, allowed = true) {
+      asked ??= { query: '', lead: 'series' }
+      page.ask = async patch => { Object.assign(asked, patch); await host(catalog, busy, allowed); await host(catalog, busy, allowed) }
+      await host(catalog, busy, allowed)
+    },
+    answer: () => answer,
+    press: key => act(async () => answer.onKeyDown({ key, nativeEvent: {}, preventDefault() {}, stopPropagation() {} })),
+    offers: () => tree.root.findAllByProps({ className: 'dps-offer' }),
+    tags: () => tree.root.findAllByType('span').map(node => node.children.join('')),
+    control: name => tree.root.findByProps({ id: name }),
     find: className => tree.root.findAllByProps({ className }),
     filter, select: value => act(async () => filter(value).onClick()),
     images: () => tree.root.findAllByType('img').map(node => node.props.src),
@@ -117,6 +136,7 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
       key, nativeEvent: { isComposing }, preventDefault() {}, stopPropagation() {},
     })),
   }
+  return page
 }
 
 const dialogAction = ({ footer }, variant) => footer.props.children.find(node => node.props.variant === variant).props
@@ -126,7 +146,9 @@ const catalog = [
   { name: 'new-plugin', title: '新功能', description: '功能介绍', keywords: ['工作流', '跨窗口'], installed: false },
 ]
 
-test('only the search bundle detail hosts standalone search and the two entries keep separate queries', async t => {
+const found = page => page.results().map(row => row['data-plugin-search-result'])
+
+test('only the search bundle detail hosts standalone search, and it remembers its own question', async t => {
   const page = setup(t)
   for (const subject of [{ kind: 'row', pkg: { name: registration.id } }, { kind: 'item' }, { kind: 'bundle', pkg }]) {
     assert.equal(page.detail({ subject }), null)
@@ -138,9 +160,8 @@ test('only the search bundle detail hosts standalone search and the two entries 
   await page.select('enabled')
   await page.unmount()
   await page.embed(catalog)
-  assert.equal(page.input().value, '')
-  assert.equal(page.filter('all')['aria-pressed'], true)
-  await page.type('跨窗口')
+  assert.equal(page.answer().results, undefined, 'Universe asks on its own behalf')
+  await page.ask({ query: '跨窗口' })
   await page.unmount()
   await page.render()
   assert.equal(page.input().value, 'reload')
@@ -148,76 +169,98 @@ test('only the search bundle detail hosts standalone search and the two entries 
   assert.equal(page.find('dps-group').length, 0)
 })
 
-test('the embedded input leaves the daily view mounted and fetches inventory only for searches and filters', async t => {
+test('Universe keeps its list, with inline switches, until a query or a status applies', async t => {
   const page = setup(t)
   await page.embed(catalog)
-  const daily = page.find('daily')[0]
+  assert.equal(page.find('dsh-plugin-search').length, 0, 'no second field or results')
+  assert.deepEqual(page.answer().states.map(item => item.id), ['all', 'enabled', 'disabled', 'notInstalled', 'local', 'hidden'])
+  assert.equal(page.answer().states[1].label, '已启用')
+  assert.equal(page.switches().length, 1)
+  assert.equal(page.control(pkg.name).findAllByType('switch').length, 1)
+  assert.equal(page.control('new-plugin').children.length, 0, 'nothing to switch before it is installed')
+  await page.ask({ query: '   ' })
+  assert.equal(page.answer().results, undefined)
+  await page.ask({ state: 'notInstalled' })
   assert.equal(page.find('dsh-plugin-search')[0].props['data-mode'], 'universe')
-  assert.equal(page.input().placeholder, '搜索插件或功能')
-  assert.equal(page.reads(), 0)
-  assert.equal(daily.parent.props.hidden, false)
-  await page.type('   ')
-  assert.equal(page.reads(), 0)
-  await page.select('notInstalled')
-  assert.equal(daily.parent.props.hidden, true)
-  assert.equal(page.reads(), 1)
-  assert.deepEqual(page.results().map(row => row['data-plugin-search-result']), ['new-plugin'])
-  await page.type('跨窗口')
-  await page.key('Escape')
-  assert.equal(daily.parent.props.hidden, true)
-  await page.select('all')
-  assert.equal(page.find('daily')[0], daily)
-  assert.equal(daily.parent.props.hidden, false)
-  assert.deepEqual(page.results(), [])
-  assert.equal(page.listeners.has('plugin-manager/changed'), false)
-  await page.type('工作流')
+  assert.deepEqual(found(page), ['new-plugin'])
+  await page.ask({ state: 'no-such-status' })
+  assert.equal(page.answer().results, undefined, 'an unknown status filters nothing')
+  await page.ask({ query: '工作流', state: undefined })
+  assert.equal(page.offers().length, 1, 'only the missing entry can be installed')
+  assert.ok(!page.tags().includes('未安装'), 'the action already says it')
+  assert.equal(page.reads(), 1, 'asking again needs no second inventory')
   await page.embed(catalog, false, false)
-  assert.equal(daily.parent.props.hidden, false)
-  assert.match(page.status(), /无权查看/)
+  assert.deepEqual(page.answer(), {}, 'without access Universe falls back to its own list')
+})
+
+test('a switch keeps its place while the inventory loads and disappears when it cannot be read', async t => {
+  const pending = Promise.withResolvers()
+  const page = setup(t, () => pending.promise)
+  await page.embed(catalog)
+  assert.equal(page.answer().control(pkg.name, '插件工具'), null)
+  await act(async () => pending.resolve({ ok: false, error: 'failed' }))
+  assert.equal(page.answer().control(pkg.name, '插件工具'), undefined)
+})
+
+test('a disabled local package offers the same removal in the list as in results', async t => {
+  const page = setup(t, () => success(local))
+  await page.embed([{ ...catalog[0], name: local.name }])
+  assert.equal(page.trash().length, 1)
+  await act(async () => page.trash()[0].onClick())
+  assert.equal(page.dialog().open, true)
+  await act(async () => page.dialog().onClose())
+  await page.ask({ state: 'local' })
+  assert.equal(page.trash().length, 1)
 })
 
 test('catalog keywords augment native packages and group unique results in keyboard order', async t => {
   const other = { ...pkg, name: 'external', description: '工作流' }
   const page = setup(t, () => success(other, pkg))
-  const names = () => page.results().map(row => row['data-plugin-search-result'])
-  await page.embed([...catalog, ...catalog])
-  await page.type('工作流')
+  await page.embed(catalog.map(entry => ({ ...entry, category: entry.installed ? '工具' : '窗口' })))
+  await page.ask({ query: '工作流' })
   assert.deepEqual(page.find('dps-group').map(node => node.children[0]), ['模块化改良计划', '其他 DSH 插件'])
-  assert.deepEqual(names(), [pkg.name, 'new-plugin', other.name])
+  assert.deepEqual(found(page), [pkg.name, 'new-plugin', other.name])
   assert.equal(page.status(), '共 3 项')
   assert.equal(page.switches().length, 2)
-  await page.key('Enter')
+  await page.press('Enter')
   await act(async () => page.results()[1].onClick())
-  assert.deepEqual(page.opened, [['native', pkg.name], ['discovery', 'new-plugin']])
-  assert.equal(page.input().value, '工作流')
-  await page.select('enabled')
-  assert.deepEqual(names(), [pkg.name, other.name])
-  await page.unmount()
-  await page.embed(catalog)
-  assert.equal(page.filter('enabled')['aria-pressed'], true)
-  assert.equal(page.input().value, '工作流')
-  await page.select('notInstalled')
-  assert.deepEqual(names(), ['new-plugin'])
-  await page.key('Enter')
-  assert.deepEqual(page.opened.at(-1), ['discovery', 'new-plugin'])
-  await page.select('local')
-  assert.deepEqual(names(), [])
-  await page.select('hidden')
-  assert.deepEqual(names(), [])
+  assert.deepEqual(page.opened.splice(0), [['native', pkg.name], ['discovery', 'new-plugin']])
+  await page.ask({ lead: 'others' })
+  assert.deepEqual(found(page), [other.name, pkg.name, 'new-plugin'], 'the group of the current view comes first')
+  await page.press('Enter')
+  assert.deepEqual(page.opened.splice(0), [['native', other.name]])
+  await page.ask({ topic: '窗口' })
+  assert.deepEqual(found(page), ['new-plugin'], 'other plugins have no category')
+  await page.ask({ lead: 'series', topic: undefined, state: 'enabled' })
+  assert.deepEqual(found(page), [pkg.name, other.name])
+  await page.ask({ state: 'notInstalled' })
+  assert.deepEqual(found(page), ['new-plugin'])
+  await page.press('Enter')
+  assert.deepEqual(page.opened, [['discovery', 'new-plugin']])
+  for (const state of ['local', 'hidden']) {
+    await page.ask({ state })
+    assert.deepEqual(found(page), [])
+  }
+})
+
+test('repeated catalog entries still produce unique results', async t => {
+  const page = setup(t)
+  await page.embed([...catalog, ...catalog])
+  await page.ask({ query: '工作流' })
+  assert.deepEqual(found(page), [pkg.name, 'new-plugin'])
 })
 
 test('the embedded search includes localized categories and suggestions, even with a native package', async t => {
   const page = setup(t)
   await page.embed(catalog.map(entry => ({ ...entry, keywords: [...entry.keywords, '侧栏工具', '找回昨天的对话'] })))
-  const names = () => page.results().map(row => row['data-plugin-search-result'])
-  await page.type('侧栏工具')
-  assert.deepEqual(names(), [pkg.name, 'new-plugin'])
-  await page.type('昨天的对话 工作流')
-  assert.deepEqual(names(), [pkg.name, 'new-plugin'])
-  await page.select('notInstalled')
-  assert.deepEqual(names(), ['new-plugin'])
-  await page.type('其他分类')
-  assert.deepEqual(names(), [])
+  await page.ask({ query: '侧栏工具' })
+  assert.deepEqual(found(page), [pkg.name, 'new-plugin'])
+  await page.ask({ query: '昨天的对话 工作流' })
+  assert.deepEqual(found(page), [pkg.name, 'new-plugin'])
+  await page.ask({ state: 'notInstalled' })
+  assert.deepEqual(found(page), ['new-plugin'])
+  await page.ask({ query: '其他分类' })
+  assert.deepEqual(found(page), [])
 })
 
 test('a catalog icon fills in only where the native list has none', async t => {
@@ -226,7 +269,7 @@ test('a catalog icon fills in only where the native list has none', async t => {
   const shown = async (item, icon) => {
     const page = setup(t, () => success(item))
     await page.embed(catalog.map(entry => ({ ...entry, icon })))
-    await page.type('工作流')
+    await page.ask({ query: '工作流' })
     return page.images()
   }
   assert.deepEqual(await shown(native, offline), ['native.svg', offline])
@@ -239,15 +282,15 @@ test('a native missing package and a catalog hit use one discovery action until 
   let current = missing
   const page = setup(t, () => success(current))
   await page.embed(catalog)
-  await page.type('跨窗口')
+  await page.ask({ query: '跨窗口' })
   assert.equal(page.results().length, 1)
   assert.equal(page.switches().length, 0)
-  await page.key('Enter')
+  await page.press('Enter')
   current = { ...missing, installed: true, enabled: true, availability: 'profile' }
   await act(async () => page.listeners.get('plugin-manager/changed')())
   assert.equal(page.results().length, 1)
   assert.equal(page.switches().length, 1)
-  await page.key('Enter')
+  await page.press('Enter')
   assert.deepEqual(page.opened, [['discovery', 'new-plugin'], ['native', 'new-plugin']])
 })
 
@@ -258,7 +301,7 @@ test('Universe maintenance blocks switches, removals, open confirmations and an 
     setBundleEnabled() { calls.push('toggle') }, removeBundle() { calls.push('remove') },
   })
   await page.embed(catalog, true)
-  await page.select('local')
+  await page.ask({ state: 'local' })
   assert.equal(page.trash()[0].disabled, true)
   assert.equal(page.switches()[0].disabled, true)
   page.switches()[0].onChange(true)

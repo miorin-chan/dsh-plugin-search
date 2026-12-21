@@ -1,6 +1,6 @@
 const en = {
   search: 'Search', placeholder: 'Search plugins and components', clear: 'Clear search',
-  series: 'Modular Improvement Plan', other: 'Other DSH plugins', features: 'Search plugins and features',
+  series: 'Modular Improvement Plan', others: 'Other DSH plugins',
   count: 'Results · {count}', empty: 'No matching plugins. Try a different name or ID.',
   denied: 'You don’t have permission to view the plugin list.',
   readOnly: 'You don’t have permission to change this setting.',
@@ -19,7 +19,7 @@ export const LABELS = {
   en,
   zh: {
     search: '搜索', placeholder: '搜索插件或包内成员', clear: '清空搜索',
-    series: '模块化改良计划', other: '其他 DSH 插件', features: '搜索插件或功能',
+    series: '模块化改良计划', others: '其他 DSH 插件',
     count: '共 {count} 项', empty: '没有找到匹配的插件，试试其他名称或标识。',
     denied: '当前无权查看插件列表。',
     readOnly: '当前无权更改此开关。',
@@ -35,7 +35,7 @@ export const LABELS = {
   },
   ja: {
     search: '検索', placeholder: 'プラグインやコンポーネントを検索', clear: '検索をクリア',
-    series: 'モジュール型改善計画', other: 'その他の DSH プラグイン', features: 'プラグインや機能を検索',
+    series: 'モジュール型改善計画', others: 'その他の DSH プラグイン',
     count: '{count} 件', empty: '一致するプラグインがありません。別の名前や ID をお試しください。',
     denied: 'プラグイン一覧を表示する権限がありません。',
     readOnly: 'この設定を変更する権限がありません。',
@@ -51,7 +51,7 @@ export const LABELS = {
   },
   de: {
     search: 'Suche', placeholder: 'Plugins und Komponenten suchen', clear: 'Suche löschen',
-    series: 'Modularer Verbesserungsplan', other: 'Weitere DSH-Plugins', features: 'Plugins und Funktionen suchen',
+    series: 'Modularer Verbesserungsplan', others: 'Weitere DSH-Plugins',
     count: 'Ergebnisse · {count}', empty: 'Keine Treffer. Versuchen Sie einen anderen Namen oder eine andere ID.',
     denied: 'Sie haben keine Berechtigung, die Plugin-Liste anzuzeigen.',
     readOnly: 'Sie haben keine Berechtigung, diese Einstellung zu ändern.',
@@ -67,7 +67,7 @@ export const LABELS = {
   },
   es: {
     search: 'Buscar', placeholder: 'Buscar complementos y componentes', clear: 'Borrar búsqueda',
-    series: 'Plan de mejora modular', other: 'Otros complementos de DSH', features: 'Buscar complementos y funciones',
+    series: 'Plan de mejora modular', others: 'Otros complementos de DSH',
     count: 'Resultados · {count}', empty: 'Sin coincidencias. Prueba con otro nombre o ID.',
     denied: 'No tienes permiso para ver la lista de complementos.',
     readOnly: 'No tienes permiso para cambiar este ajuste.',
@@ -83,7 +83,7 @@ export const LABELS = {
   },
   fr: {
     search: 'Recherche', placeholder: 'Rechercher des plugins et composants', clear: 'Effacer la recherche',
-    series: 'Plan d’amélioration modulaire', other: 'Autres extensions DSH', features: 'Rechercher une extension ou une fonction',
+    series: 'Plan d’amélioration modulaire', others: 'Autres extensions DSH',
     count: 'Résultats · {count}', empty: 'Aucun résultat. Essayez un autre nom ou identifiant.',
     denied: 'Vous n’avez pas accès à la liste des plugins.',
     readOnly: 'Vous n’avez pas le droit de modifier ce réglage.',
@@ -99,7 +99,7 @@ export const LABELS = {
   },
   pt: {
     search: 'Pesquisar', placeholder: 'Pesquisar plug-ins e componentes', clear: 'Limpar pesquisa',
-    series: 'Plano de melhoria modular', other: 'Outros plugins do DSH', features: 'Pesquisar plugins e funcionalidades',
+    series: 'Plano de melhoria modular', others: 'Outros plugins do DSH',
     count: 'Resultados · {count}', empty: 'Nenhum resultado. Tente outro nome ou ID.',
     denied: 'Você não tem permissão para ver a lista de plug-ins.',
     readOnly: 'Você não tem permissão para alterar esta configuração.',
@@ -115,7 +115,7 @@ export const LABELS = {
   },
   ru: {
     search: 'Поиск', placeholder: 'Поиск плагинов и компонентов', clear: 'Очистить поиск',
-    series: 'План модульных улучшений', other: 'Другие плагины DSH', features: 'Найти плагины и функции',
+    series: 'План модульных улучшений', others: 'Другие плагины DSH',
     count: 'Результаты · {count}', empty: 'Ничего не найдено. Попробуйте другое название или идентификатор.',
     denied: 'У вас нет доступа к списку плагинов.',
     readOnly: 'У вас нет прав на изменение этой настройки.',

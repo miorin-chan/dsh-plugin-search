@@ -5,20 +5,32 @@
 
 ## 实现
 
-[客户端入口](../src/client/index.tsx)通过 `ctx.provide` 提供可选服务 `atlasPluginSearch.Panel`，
+[客户端入口](../src/client/index.tsx)通过 `ctx.provide` 提供可选服务 `atlasPluginSearch.Engine`，
 由万物在自己的页面中渲染。
 独立使用时，`plugins.detail.section` 只在 `@miorin/dsh-plugin-search` 自身的包详情中渲染搜索控件。
-两个入口分别在内存中保留关键词和筛选，插件不注册页签或重排页签。
+独立入口在内存中保留自己的关键词和筛选，万物中的由万物保留。
+插件不注册页签或重排页签。
 
-万物传入原生 `useRemoteAccess`、`openPackage`、日常视图 `children`、系列目录 `catalog`、
-预览入口 `openDiscovery` 和维护状态 `busy`。
-默认筛选且关键词为空时仅显示搜索控件和日常视图。搜索期间隐藏日常视图并保持挂载。
+`Engine` 不渲染搜索框和筛选，只回答万物提出的查询。
+万物传入关键词 `query`、状态 `state`、用途 `topic`、靠前的分组 `lead`、系列目录 `catalog`、
+维护状态 `busy`，以及原生 `useRemoteAccess`、`openPackage` 和预览入口 `openDiscovery`。
+`offer` 返回未安装成员的行尾操作，结果列表原样显示。
+`Engine` 调用 `children`，交回以下内容：
+
+- `states` 是可选的状态，第一项表示不筛选。
+- `results` 是结果列表。关键词为空且未选状态时不提供，万物显示自己的列表。
+- `control` 返回一个已安装包的开关和卸载按钮，清单读取期间返回 `null`，没有开关时返回 `undefined`。
+- `onKeyDown` 处理搜索框中的回车和方向键。
+
+无权读取清单时只交回空对象，万物按自己掌握的状态显示文字。
+整包的运行状态只在正在更改或出现故障时显示，其余情况保留给读屏软件。
+结果中的卡片与万物列表使用相同尺寸，两处[样式](../src/client/styles.ts)需要一起修改。
 按完整包名将目录标题、描述和关键词合并进包索引，未出现在原生列表中的目录项单独参与匹配。
 万物将各语言的分类和推荐语一并放入 `keywords`。
 系列与其他 DSH 插件分别保留各自的相关度顺序，回车和方向键跟随显示顺序。
 未安装的系列项进入预览。维护期间禁止启停和卸载，包括在卸载预检时开始维护的情况。
 
-开始搜索、清单变动、重连或重试时读取 `pluginManager.listBundles`。
+打开万物或独立搜索、清单变动、重连或重试时读取 `pluginManager.listBundles`。
 有权限时并行调用 `pluginManager.listPlugins`，按 `entryId` 关联成员状态。
 读取失败时省略未知状态。`plugins.item` 提供内置配置项的当前标题和 ID，只为已注册的配置项补充同 ID 的内置元数据。
 常规结果按宿主的可见性规则筛选，包括「更多」中的官方插件。

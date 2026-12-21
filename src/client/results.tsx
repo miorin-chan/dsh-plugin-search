@@ -19,6 +19,7 @@ interface RowProps {
   filter: SearchFilter
   switches: PluginSwitches
   removal: Uninstall
+  offer?: (name: string) => ReactNode
   reasonLabel: ReasonLabel
   t: TranslateNS<'dsh-plugin-search'>
   manager: TranslateNS<'pluginManager'>
@@ -80,7 +81,7 @@ function revealCard({ currentTarget }: FocusEvent<HTMLButtonElement>) {
 }
 
 export function ResultRow(props: RowProps) {
-  const { result: { target, members, heading }, switches, removal, reasonLabel, id, t, manager, resolveText, onOpen, onKey } = props
+  const { result: { target, members, heading }, switches, removal, offer, reasonLabel, id, t, manager, resolveText, onOpen, onKey } = props
   const [expandedFor, setExpandedFor] = useState<string>()
   const selection = `${props.filter}/${props.query}`
   const expanded = expandedFor === selection
@@ -97,6 +98,8 @@ export function ResultRow(props: RowProps) {
   const moreLabel = members.length <= PREVIEW_COUNT ? undefined
     : expanded ? manager('versionsCollapse') : t('more', { count: String(members.length - PREVIEW_COUNT) })
   const missing = pkg?.availability === 'missing'
+  const absent = target.kind !== 'item' && target.state === 'notInstalled'
+  const offered = absent && catalog ? offer?.(catalog.name) : undefined
   function content(children: ReactNode, resultId?: string) {
     if (hidden) return <div className="dps-static">{children}</div>
     return <button type="button" data-plugin-search-result={resultId} className="dps-open"
@@ -117,11 +120,11 @@ export function ResultRow(props: RowProps) {
           badge={<>
             {pkg && !hidden && isLocal(pkg) && <Tag tone="info">{t('local')}</Tag>}
             {missing && pkg.installed && <Tag>{manager('statusMissingFiles')}</Tag>}
-            {target.kind !== 'item' && target.state === 'notInstalled' && <Tag>{t('notInstalled')}</Tag>}
+            {absent && !offered && <Tag>{t('notInstalled')}</Tag>}
           </>} />
       </>, id)}
       {pkg && !hidden && removal.button(pkg, title, switches.busy)}
-      {bundleStatus}
+      {offered ? <span className="dps-offer">{offered}</span> : bundleStatus}
     </div>
     {visible.length > 0 && <div className="dps-members" id={memberList}>
       <span className="dps-match-count">{t(memberLabel, { count: String(members.length) })}</span>

@@ -19,8 +19,12 @@ ${UNINSTALL_CSS}
   color: var(--dsw-alias-label-secondary);
 }
 .dsh-plugin-search .dps-key { margin-inline-start: auto; }
-.dsh-plugin-search .dps-group { margin: 16px 0 4px; font-size: 14px; line-height: 20px; font-weight: 600; }
 .dsh-plugin-search:not(:has(.dps-input input:focus)) .dps-key { visibility: hidden; }
+/* A package row works like the native list: the switch says it all until something is changing or wrong. */
+.dsh-plugin-switches[data-plugin-toggle-bundle]:not([aria-busy=true]) > .dsh-plugin-phase:is([data-phase=done], [data-phase=idle]),
+.dsh-plugin-search .dps-meta[data-quiet] {
+  position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
 .dsh-plugin-search .dps-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; }
 .dsh-plugin-search .dps-result { min-width: 0; }
 .dsh-plugin-search .dps-parent, .dsh-plugin-search .dps-member {
@@ -94,6 +98,28 @@ ${UNINSTALL_CSS}
 .dsh-plugin-search .dps-member .dps-copy { gap: 3px; }
 .dsh-plugin-search .dps-member .dps-title { font-size: 13px; line-height: 19px; }
 .dsh-plugin-search .dps-more { margin-inline-start: 40px; color: var(--dsw-alias-state-business-primary); }
+/* Inside Universe the results stand in for its list, so package rows repeat the metrics of its cards. */
+.dsh-plugin-search[data-mode=universe] { position: relative; }
+.dsh-plugin-search[data-mode=universe] .dps-meta { margin: 0 0 12px; }
+.dsh-plugin-search[data-mode=universe] .dps-group {
+  display: flex; align-items: baseline; margin: 0 0 4px; font-size: 14px; line-height: 22px; font-weight: 500;
+}
+.dsh-plugin-search[data-mode=universe] [data-search-group] + [data-search-group] { margin-top: 20px; }
+.dsh-plugin-search[data-mode=universe] .dps-count {
+  margin-inline-start: 6px; font-weight: 400; color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums;
+}
+/* The field is Universe's own. It says through this property whether Enter goes there. */
+.dsh-plugin-search[data-mode=universe] .dps-key {
+  visibility: var(--dsh-search-focus, hidden); font-size: 12px; font-weight: 400; color: var(--dsw-alias-label-tertiary);
+}
+.dsh-plugin-search[data-mode=universe] .dps-parent { flex-wrap: nowrap; gap: 12px; }
+.dsh-plugin-search[data-mode=universe] .dps-parent > :is(.dps-open, .dps-static) { flex: 1 1 0; }
+.dsh-plugin-search[data-mode=universe] .dps-parent .dps-art { box-sizing: border-box; width: 40px; height: 40px; }
+.dsh-plugin-search[data-mode=universe] .dps-parent .dps-art > * { width: 30px; height: 30px; }
+.dsh-plugin-search[data-mode=universe] .dps-parent .dps-copy { gap: 2px; }
+.dsh-plugin-search[data-mode=universe] .dps-parent .dps-description { color: var(--dsw-alias-label-tertiary); -webkit-line-clamp: 1; }
+.dsh-plugin-search[data-mode=universe] .dps-offer { position: relative; z-index: 1; flex: none; }
+.dsh-plugin-search[data-mode=universe] .dps-members { margin-inline-start: 19px; }
 @media (max-width: 520px) {
   .dsh-plugin-search .dps-members { margin-inline: 8px 0; padding-inline-start: 12px; }
   .dsh-plugin-search .dps-member { row-gap: 0; padding-block-end: 8px; }

@@ -9,7 +9,7 @@ import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-plugin-manager/remote'
 import type {} from '@deepseek-ai/dsh-plugin-manager/types'
 import { Button, IconCloseFillRegular, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { LABELS } from './labels.js'
 import { usePluginSwitches } from './plugin-switches.js'
 import { ResultRow } from './results.js'
@@ -29,11 +29,41 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }
 
 type SearchProps = Pick<PropsRuntime<'plugins.tab'>, 'openPackage' | 'useRemoteAccess'>
-type PanelProps = SearchProps & {
+/** Universe owns the field, the filters and their state. The engine answers them and supplies inline switches. */
+interface EngineProps extends SearchProps {
+  query: string
+  /** One of the answered `states`. Leaving it out shows every status. */
+  state?: string
+  /** Limit the answer to catalog entries of this category. */
+  topic?: string
+  /** Which group comes first. */
+  lead: 'series' | 'others'
+  field: RefObject<HTMLInputElement | null>
+  clear: () => void
   catalog: readonly CatalogEntry[]
   openDiscovery: (name: string) => void
+  /** The end of a row for a catalog entry that is not installed. */
+  offer: (name: string) => ReactNode
   busy: boolean
-  children: ReactNode
+  children: (answer: Answer) => ReactNode
+}
+interface Answer {
+  /** Present while a query or a status applies. */
+  results?: ReactNode
+  /** The first status shows everything. */
+  states?: readonly { id: string; label: string }[]
+  onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
+  /** `null` while the inventory is being read, and nothing for a package without a switch. */
+  control?: (name: string, title: string) => ReactNode
+}
+interface CoreProps extends SearchProps {
+  query: string
+  filter: SearchFilter
+  field: RefObject<HTMLInputElement | null>
+  clear: () => void
+  embedded?: EngineProps
+  /** The standalone page brings its own field and filters. */
+  controls?: (onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void, listId: string) => { field: ReactNode; filters: ReactNode }
 }
 type Inventory = { status: 'loading' | 'error' }
   | { status: 'ready'; bundles: readonly BundleInfo[]; plugins: readonly PluginInfo[]; rowsFailed: boolean }
@@ -50,7 +80,7 @@ async function readBundles(ctx: Context, canReadRows: boolean): Promise<Inventor
   return { status: 'ready', bundles: bundles.value, plugins, rowsFailed: canReadRows && !rows?.ok }
 }
 
-function useInventory(ctx: Context, useRemoteAccess: SearchProps['useRemoteAccess'], active: boolean) {
+function useInventory(ctx: Context, useRemoteAccess: SearchProps['useRemoteAccess']) {
   const canRead = useRemoteAccess('pluginManager/listBundles')
   const canReadRows = useRemoteAccess('pluginManager/listPlugins')
   const [inventory, setInventory] = useState<Inventory>({ status: 'loading' })
@@ -58,7 +88,7 @@ function useInventory(ctx: Context, useRemoteAccess: SearchProps['useRemoteAcces
   const reload = useRef<() => Promise<void>>(undefined)
   useEffect(() => {
     setInventory({ status: 'loading' })
-    if (!canRead || !active) return
+    if (!canRead) return
     let generation = 0
     const refresh = async () => {
       const request = ++generation
@@ -75,7 +105,7 @@ function useInventory(ctx: Context, useRemoteAccess: SearchProps['useRemoteAcces
       changed()
       reset()
     }
-  }, [ctx, canRead, canReadRows, attempt, active])
+  }, [ctx, canRead, canReadRows, attempt])
   return { canRead, inventory, refresh: () => reload.current?.(), retry: () => setAttempt(value => value + 1) }
 }
 
@@ -85,25 +115,15 @@ export function apply(ctx: Context): void {
   const manager = ctx.locale.bind('pluginManager')
   const subscribeItems = (notify: () => void) => ctx.slots.subscribe('plugins.item', notify)
   const subscribeLocale = (notify: () => void) => ctx.locale.subscribe(notify)
-  // Native detail navigation unmounts the panel. Each entry has its own return state.
-  const initial = () => ({ query: '', filter: 'all' as SearchFilter })
-  const history = { universe: initial(), standalone: initial() }
 
-  function Panel(props: PanelProps | SearchProps) {
-    const { openPackage, useRemoteAccess } = props
-    const embedded = 'catalog' in props ? props : undefined
-    const mode = embedded ? 'universe' : 'standalone'
-    const saved = history[mode]
-    const [query, setQuery] = useState(saved.query)
-    const [filter, setFilter] = useState(saved.filter)
+  function Search({ query, filter, field, clear, embedded, controls, openPackage, useRemoteAccess }: CoreProps) {
     const filtering = query.trim() !== '' || filter !== 'all'
     const active = !embedded || filtering
-    const { canRead, inventory, refresh, retry } = useInventory(ctx, useRemoteAccess, active)
+    const { canRead, inventory, refresh, retry } = useInventory(ctx, useRemoteAccess)
     const canSetBundles = useRemoteAccess('pluginManager/setBundleEnabled')
     const canSetPlugins = useRemoteAccess('pluginManager/setPluginEnabled')
     const version = useSyncExternalStore(subscribeItems, () => ctx.slots.getVersion('plugins.item'))
     const language = useSyncExternalStore(subscribeLocale, () => ctx.locale.getSnapshot().revision)
-    const field = useRef<HTMLInputElement>(null)
     const list = useRef<HTMLDivElement>(null)
     const listId = useId()
     const removal = useUninstall({
@@ -122,37 +142,25 @@ export function apply(ctx: Context): void {
       const { bundles, plugins } = inventory
       return createSearch(bundles, builtInItems(items, bundles), ctx.locale.getSnapshot().active, plugins, embedded?.catalog)
     }, [active, canRead, inventory, version, language, embedded?.catalog])
+    const { topic, lead } = embedded ?? {}
     const { groups, first, count, incomplete, unknownMembers } = useMemo(() => {
       const { results, incomplete } = search?.(query, filter) ?? { results: [], incomplete: false }
-      const series: Result[] = [], other: Result[] = []
+      const found: Record<'series' | 'others', Result[]> = { series: [], others: [] }
       for (const hit of results) {
-        if (hit.target.kind !== 'item' && hit.target.catalog) series.push(hit)
-        else other.push(hit)
+        const entry = hit.target.kind !== 'item' ? hit.target.catalog : undefined
+        if (topic !== undefined && entry?.category !== topic) continue
+        found[entry ? 'series' : 'others'].push(hit)
       }
-      const groups = [
-        { key: 'series', rows: series, offset: 0 },
-        { key: 'other', rows: other, offset: series.length },
-      ] as const
+      const order = lead === 'others' ? ['others', 'series'] as const : ['series', 'others'] as const
+      const groups = order.map((key, index) => ({ key, rows: found[key], offset: index ? found[order[0]].length : 0 }))
       const unknownMembers = results.some(({ target, members }) =>
         target.kind !== 'item' && target.state === 'enabled' && members.length > 0)
-      return { groups, first: series[0] ?? other[0], count: results.length, incomplete, unknownMembers }
-    }, [search, query, filter])
+      return { groups, first: groups[0].rows[0] ?? groups[1].rows[0], count: found.series.length + found.others.length, incomplete, unknownMembers }
+    }, [search, query, filter, topic, lead])
     const reasonLabel = useReasonLabel(ctx.locale.getSnapshot().active, t)
     const hidden = filter === 'hidden'
     const canOpenFirst = !hidden && filtering && count > 0
 
-    function select(value: SearchFilter) {
-      saved.filter = value
-      setFilter(value)
-    }
-    function change(value: string) {
-      saved.query = value
-      setQuery(value)
-    }
-    function clear() {
-      change('')
-      field.current?.focus()
-    }
     function open({ target }: Result) {
       if (target.kind === 'item') ctx.pluginNavigation.openItem(target.item.id)
       else if (target.catalog && target.state === 'notInstalled') embedded?.openDiscovery(target.catalog.name)
@@ -188,54 +196,87 @@ export function apply(ctx: Context): void {
       : filter === 'local' ? t('noLocalResults')
       : filter !== 'all' ? t('noFilteredResults')
       : filtering ? t('empty') : manager('empty')
-    const placeholder = t(embedded ? 'features' : 'placeholder')
-    const controls = !canRead ? <p role="status">{t('denied')}</p>
-      : <section className="dsh-plugin-search" data-mode={mode} aria-label={t('search')}>
-      <style>{CSS}</style>
-      {switches.notice}
-      {removal.dialog}
-      <div className="dps-field" role="search">
-        <Input type="search" ref={field}
-          icon={<IconSearchOutlineRegular size={14} />} className="dps-input" autoComplete="off" spellCheck={false}
-          aria-label={placeholder} placeholder={placeholder} aria-controls={listId} value={query}
-          onChange={event => change(event.currentTarget.value)} onKeyDown={event => onKey(event, -1)} />
-        {query && <Button size="sm" className="dps-clear" aria-label={t('clear')} onClick={clear}
-          icon={<IconCloseFillRegular size={16} />} />}
-      </div>
-      <div className="dps-meta">
-        <div className="dsh-search-filters" role="group" aria-label={t('stateFilter')}>
-          {FILTERS.map(value => <Button key={value} variant="ghost" size="sm" data-search-filter={value}
-            aria-pressed={filter === value} onClick={() => select(value)}>{t(value)}</Button>)}
-        </div>
+    const own = controls?.(event => onKey(event, -1), listId)
+    // The group headings count the hits. Spell them out only when there is more to say.
+    const quiet = embedded && count > 0 && !hint && !warning
+    const results = <section className="dsh-plugin-search" data-mode={embedded ? 'universe' : 'standalone'} aria-label={t('search')}>
+      {own?.field}
+      <div className="dps-meta" data-quiet={quiet ? '' : undefined}>
+        {own?.filters}
         {active && <span role="status" aria-atomic="true">{[status, hint, warning].filter(Boolean).join(' · ')}</span>}
         {(inventory.status === 'error' || retryRows) && <Button size="sm" variant="outline" onClick={retry}>{manager('retry')}</Button>}
-        {canOpenFirst && <span className="dps-key">{t('enter')}</span>}
+        {!embedded && canOpenFirst && <span className="dps-key">{t('enter')}</span>}
       </div>
       <div id={listId} ref={list}>
         {groups.map(group => group.rows.length > 0 && <div key={group.key} data-search-group={embedded ? group.key : undefined}>
-          {embedded && <h3 className="dps-group">{t(group.key)}</h3>}
+          {embedded && <h3 className="dps-group">{t(group.key)}<span className="dps-count">{group.rows.length}</span>
+            {canOpenFirst && !group.offset && <span className="dps-key">{t('enter')}</span>}</h3>}
           <ul className="dps-list">
             {group.rows.map((result, index) => {
               const { target } = result
               const key = target.kind === 'item' ? `item:${target.item.id}`
                 : target.kind === 'catalog' ? target.catalog.name : target.bundle.name
               return <ResultRow key={key} id={key} result={result} query={query} filter={filter} switches={switches}
-                removal={removal} reasonLabel={reasonLabel} t={t} manager={manager} resolveText={text => ctx.locale.resolveText(text)}
+                removal={removal} offer={embedded?.offer} reasonLabel={reasonLabel} t={t} manager={manager} resolveText={text => ctx.locale.resolveText(text)}
                 onOpen={() => open(result)} onKey={event => onKey(event, group.offset + index)} />
             })}
           </ul>
         </div>)}
       </div>
     </section>
-    return <>{controls}{embedded && <div hidden={active && canRead}>{embedded.children}</div>}</>
+    if (!canRead) return embedded ? embedded.children({}) : <p role="status">{t('denied')}</p>
+    return <>
+      <style>{CSS}</style>
+      {switches.notice}
+      {removal.dialog}
+      {embedded ? embedded.children({
+        states: FILTERS.map(id => ({ id, label: t(id) })), control, onKeyDown: event => onKey(event, -1),
+        ...filtering && { results },
+      }) : results}
+    </>
+    /** The same switch and uninstall button that a result row has. */
+    function control(name: string, title: string) {
+      if (inventory.status !== 'ready') return inventory.status === 'loading' ? null : undefined
+      const bundle = inventory.bundles.find(item => item.name === name)
+      const toggle = switches.bundle(bundle, title)
+      return bundle && toggle ? <>{removal.button(bundle, title, switches.busy)}{toggle}</> : undefined
+    }
   }
 
-  ctx.provide('atlasPluginSearch', { Panel })
+  // Native detail navigation unmounts the page. Keep what was asked for the way back.
+  const saved = { query: '', filter: 'all' as SearchFilter }
+  function Standalone(props: SearchProps) {
+    const [query, setQuery] = useState(saved.query)
+    const [filter, setFilter] = useState(saved.filter)
+    const field = useRef<HTMLInputElement>(null)
+    const change = (value: string) => { saved.query = value; setQuery(value) }
+    const select = (value: SearchFilter) => { saved.filter = value; setFilter(value) }
+    const clear = () => { change(''); field.current?.focus() }
+    return <Search {...props} query={query} filter={filter} field={field} clear={clear} controls={(onKeyDown, listId) => ({
+      field: <div className="dps-field" role="search">
+        <Input type="search" ref={field}
+          icon={<IconSearchOutlineRegular size={14} />} className="dps-input" autoComplete="off" spellCheck={false}
+          aria-label={t('placeholder')} placeholder={t('placeholder')} aria-controls={listId} value={query}
+          onChange={event => change(event.currentTarget.value)} onKeyDown={onKeyDown} />
+        {query && <Button size="sm" className="dps-clear" aria-label={t('clear')} onClick={clear}
+          icon={<IconCloseFillRegular size={16} />} />}
+      </div>,
+      filters: <div className="dsh-search-filters" role="group" aria-label={t('stateFilter')}>
+        {FILTERS.map(value => <Button key={value} variant="ghost" size="sm" data-search-filter={value}
+          aria-pressed={filter === value} onClick={() => select(value)}>{t(value)}</Button>)}
+      </div>,
+    })} />
+  }
+  function Engine(props: EngineProps) {
+    return <Search {...props} filter={FILTERS.find(value => value === props.state) ?? 'all'} embedded={props} />
+  }
+
+  ctx.provide('atlasPluginSearch', { Engine })
   ctx.effect(() => ctx.slots.inject('plugins.detail.section', () => ctx.slots.register(
     { name: 'plugins.detail.section', id: PACKAGE },
     function Detail({ subject, useRemoteAccess }: PropsRuntime<'plugins.detail.section'>) {
       if (subject.kind !== 'bundle' || subject.pkg.name !== PACKAGE) return null
-      return <Panel useRemoteAccess={useRemoteAccess} openPackage={name => ctx.pluginNavigation.openBundle(name)} />
+      return <Standalone useRemoteAccess={useRemoteAccess} openPackage={name => ctx.pluginNavigation.openBundle(name)} />
     },
   )), `${NS}: detail`)
 }

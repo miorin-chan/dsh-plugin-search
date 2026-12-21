@@ -16,6 +16,8 @@ export interface CatalogEntry {
   readonly title: string
   readonly description: string
   readonly keywords: readonly string[]
+  /** The localized purpose Universe groups its series by. */
+  readonly category?: string
   readonly icon?: string
   readonly installed: boolean
 }
