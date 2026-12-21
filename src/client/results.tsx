@@ -86,11 +86,12 @@ export function ResultRow(props: RowProps) {
   const expanded = expandedFor === selection
   const memberList = useId()
   const hidden = target.kind === 'hidden'
-  const pkg = target.kind !== 'item' ? target.bundle : undefined
+  const pkg = target.kind === 'bundle' || hidden ? target.bundle : undefined
+  const catalog = target.kind !== 'item' ? target.catalog : undefined
   const item = target.kind === 'item' ? target.item : undefined
-  const title = item?.label || (pkg?.meta?.title && resolveText(pkg.meta.title).trim()) || id
+  const title = item?.label || (pkg?.meta?.title && resolveText(pkg.meta.title).trim()) || catalog?.title || id
   const meta = item?.meta ?? pkg?.meta
-  const description = (meta?.description && resolveText(meta.description)) || (item ? manager('basicTitle') : pkg?.description)
+  const description = (meta?.description && resolveText(meta.description)) || (item ? manager('basicTitle') : pkg?.description || catalog?.description)
   const visible = expanded ? members : members.slice(0, PREVIEW_COUNT)
   const memberLabel = hidden && !members.some(member => member.terms.length) ? 'bundleMembers' : 'members'
   const moreLabel = members.length <= PREVIEW_COUNT ? undefined
@@ -115,7 +116,8 @@ export function ResultRow(props: RowProps) {
           version={pkg?.version && props.query.trim() ? manager('versionTag', { version: pkg.version }) : undefined}
           badge={<>
             {pkg && !hidden && isLocal(pkg) && <Tag tone="info">{t('local')}</Tag>}
-            {missing && <Tag>{pkg.installed ? manager('statusMissingFiles') : t('notInstalled')}</Tag>}
+            {missing && pkg.installed && <Tag>{manager('statusMissingFiles')}</Tag>}
+            {target.kind !== 'item' && target.state === 'notInstalled' && <Tag>{t('notInstalled')}</Tag>}
           </>} />
       </>, id)}
       {pkg && !hidden && removal.button(pkg, title, switches.busy)}

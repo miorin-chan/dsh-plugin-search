@@ -1,7 +1,7 @@
 import type { BundleInfo, ClientRemote } from '@deepseek-ai/dsh-api-remotes/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import { Button, IconTrashOutlineRegular, Modal, StateDot, Toast, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { changeNotice } from './plugin-switches.js'
 
 type Manager = Pick<ClientRemote['pluginManager'], 'listBundles' | 'removeBundle'>
@@ -14,13 +14,13 @@ export function canUninstall(bundle: BundleInfo): boolean {
 }
 
 /** Compare with the live inventory first: another window can enable or replace the bundle behind an open dialog. */
-async function uninstall(manager: Manager, { bundle, title }: Target, t: Translate, changed: string): Promise<string | undefined> {
+async function uninstall(manager: Manager, { bundle, title }: Target, t: Translate, changed: string, allowed: () => boolean): Promise<string | undefined> {
   const failure = (reason: string) => `${title} · ${t('failedUninstall', { reason: reason || t('reasonOperationError') })}`
   try {
     const inventory = await manager.listBundles({})
     if (!inventory.ok) return failure(inventory.error.message)
     const current = inventory.value.find(item => item.name === bundle.name)
-    if (!current || !canUninstall(current) || current.source !== bundle.source || current.version !== bundle.version) {
+    if (!allowed() || !current || !canUninstall(current) || current.source !== bundle.source || current.version !== bundle.version) {
       return `${title} · ${changed}`
     }
     const answer = await manager.removeBundle(bundle.name)
@@ -31,26 +31,33 @@ async function uninstall(manager: Manager, { bundle, title }: Target, t: Transla
 }
 
 /** The native detail page's trash button and confirmation, sized for a list row. */
-export function useUninstall({ manager, t, changedLabel, canRemove, refresh }: {
+export function useUninstall({ manager, t, changedLabel, canRemove, busy, refresh }: {
   manager: Manager
   t: Translate
   changedLabel: string
   canRemove: boolean
+  busy: boolean
   refresh: () => void | Promise<void>
 }) {
   const [target, setTarget] = useState<Target>()
   const [pending, setPending] = useState<string>()
   const [notice, setNotice] = useState<string>()
   const removing = useRef(false)
+  const allowed = useRef(false)
+  useLayoutEffect(() => {
+    allowed.current = canRemove && !busy
+    if (!allowed.current) setTarget(undefined)
+    return () => { allowed.current = false }
+  }, [canRemove, busy])
   const close = () => setTarget(undefined)
 
   async function confirm() {
-    if (!target || removing.current) return
+    if (!target || removing.current || !allowed.current) return
     removing.current = true
     close()
     setPending(target.bundle.name)
     setNotice(undefined)
-    setNotice(await uninstall(manager, target, t, changedLabel))
+    setNotice(await uninstall(manager, target, t, changedLabel, () => allowed.current))
     // A lost reply can still have removed the bundle. Reconcile even without a change event.
     try { await refresh() } catch { setNotice(t('refreshError')) }
     removing.current = false
@@ -65,9 +72,9 @@ export function useUninstall({ manager, t, changedLabel, canRemove, refresh }: {
       const active = pending === bundle.name
       return <Tooltip label={label} side="top" portal delayMs={200}>
         <Button variant="outline" size="sm" className="dps-uninstall" data-plugin-uninstall={bundle.name}
-          aria-haspopup="dialog" aria-label={label} aria-busy={active} disabled={disabled || pending !== undefined}
+          aria-haspopup="dialog" aria-label={label} aria-busy={active} disabled={busy || disabled || pending !== undefined}
           icon={active ? <StateDot state="ongoing" /> : <IconTrashOutlineRegular size={13} aria-hidden />}
-          onClick={() => setTarget({ bundle, title })} />
+          onClick={() => { if (allowed.current && !disabled && !removing.current) setTarget({ bundle, title }) }} />
       </Tooltip>
     },
     /** Kept outside the rows, so a refresh behind the dialog cannot unmount it. */

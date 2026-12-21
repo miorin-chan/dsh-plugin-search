@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Search in Universe or on the Plugin search detail page.
+  Remove the Search tab and its tab ordering logic.
+- Include uninstalled series features and catalog keywords in Universe and group other DSH results separately.
 - Filter by **Local** to list bundles installed from a local directory or archive, and tag them in every result list.
   This replaces the Plugins → Local tab of `@miorin/dsh-local-plugin-reload`.
 - Uninstall a disabled third-party bundle from its search result after confirming.

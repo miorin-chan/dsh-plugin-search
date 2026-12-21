@@ -1,6 +1,4 @@
-Wählen Sie einen Namen, um die Details zu öffnen.
-Mit dem Schalter neben dem Status können Sie ein Paket oder eine einzelne Komponente ein- oder ausschalten.
-Unter **Ausgeblendet** können Sie interne Pakete und ihre Komponenten nur ansehen.
-**Lokal** zeigt nur Pakete, die von diesem Rechner installiert wurden.
-Schalten Sie ein Drittanbieterpaket aus, um die Schaltfläche zum Deinstallieren einzublenden.
-Mit Esc leeren Sie das Suchfeld.
+Im Universum finden Sie auch noch nicht installierte Funktionen der Reihe.
+Leeren Sie die Suche und wählen Sie **Alle**, um zur Übersicht zurückzukehren.
+Für die eigenständige Suche nutzen Sie das Feld unten.
+Ein Klick auf den Namen öffnet die Details, der Schalter aktiviert oder deaktiviert ein Paket oder eine Komponente.

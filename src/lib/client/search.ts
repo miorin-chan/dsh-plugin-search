@@ -11,7 +11,16 @@ import { memberState, SEARCH_FILTERS, type SearchState } from '../search-state.j
 export const FILTERS = [...SEARCH_FILTERS, 'local', 'hidden'] as const
 export type SearchFilter = typeof FILTERS[number]
 type BuiltIn = OfficialItem & Pick<BundleInfo['rows'][number], 'meta'>
-export type Target = { kind: 'bundle' | 'hidden'; bundle: BundleInfo; state?: SearchState } | { kind: 'item'; item: BuiltIn }
+export interface CatalogEntry {
+  readonly name: string
+  readonly title: string
+  readonly description: string
+  readonly keywords: readonly string[]
+  readonly installed: boolean
+}
+export type Target = { kind: 'bundle' | 'hidden'; bundle: BundleInfo; state?: SearchState; catalog?: CatalogEntry }
+  | { kind: 'catalog'; catalog: CatalogEntry; state?: 'notInstalled' }
+  | { kind: 'item'; item: BuiltIn }
 type LocalizedText = string | Readonly<Record<string, string>>
 type Member = {
   readonly rowId: string
@@ -129,7 +138,7 @@ export function fuzzySource(sources: readonly Source[], term: string) {
 
 function buildIndex(
   kind: 'bundle' | 'hidden', bundles: readonly BundleInfo[], items: readonly BuiltIn[],
-  language: string, live: ReadonlyMap<string, PluginInfo>,
+  language: string, live: ReadonlyMap<string, PluginInfo>, catalog: readonly CatalogEntry[] = [],
 ) {
   const candidates: Candidate[] = items.map(item => ({
     target: { kind: 'item', item },
@@ -138,13 +147,21 @@ function buildIndex(
       ...fields('description', item.meta?.description), ...fields('identifier', item.id),
     ],
   }))
+  const remaining = new Map(catalog.map(entry => [entry.name, entry]))
+  function catalogFields(entry: CatalogEntry | undefined) {
+    return entry ? [...fields('title', entry.title), ...fields('description', entry.description),
+      ...entry.keywords.flatMap(keyword => fields('alias', keyword))] : []
+  }
   for (const bundle of bundles) {
-    const target: Target = { kind, bundle, state: bundleState(bundle) }
+    const entry = remaining.get(bundle.name)
+    remaining.delete(bundle.name)
+    const target: Target = { kind, bundle, state: bundleState(bundle), catalog: entry }
     candidates.push({
       target,
       sources: [
         ...fields('title', bundle.meta?.title), ...fields('description', bundle.meta?.description),
         ...fields('description', bundle.description), ...aliasesFor(bundle.name), ...fields('identifier', bundle.name),
+        ...catalogFields(entry),
       ],
     })
     const members = memberDetails(bundle, live, language, kind === 'hidden')
@@ -159,16 +176,25 @@ function buildIndex(
       })
     }
   }
+  // Catalog-only entries have no native switches, row state or uninstall action.
+  for (const entry of remaining.values()) {
+    if (HIDDEN_BUNDLES.has(entry.name)) continue
+    candidates.push({
+      target: { kind: 'catalog', catalog: entry, state: entry.installed ? undefined : 'notInstalled' },
+      sources: [...catalogFields(entry), ...aliasesFor(entry.name), ...fields('identifier', entry.name)],
+    })
+  }
   return { candidates, index: new TextSearchIndex(candidates, searchKeys) }
 }
 
 /** Rank each hit independently, then show each package or setting once, in best-hit order. */
 export function createSearch(
   bundles: readonly BundleInfo[], items: readonly BuiltIn[], language: string, plugins: readonly PluginInfo[] = [],
+  catalog: readonly CatalogEntry[] = [],
 ) {
   const live = new Map<string, PluginInfo>(plugins.map(entry => [entry.entryId, entry]))
   const enabled = new Set(plugins.filter(row => row.enabled).map(row => row.entryId))
-  const listed = buildIndex('bundle', listedBundles(bundles, enabled), items, language, live)
+  const listed = buildIndex('bundle', listedBundles(bundles, enabled), items, language, live, catalog)
   // Keep large internal manifests out of ordinary searches, including exact names and split-phrase matches.
   let hidden: ReturnType<typeof buildIndex> | undefined
   return (query: string, filter: SearchFilter = 'all') => {

@@ -1,5 +1,6 @@
 const en = {
-  tab: 'Search', placeholder: 'Search plugins and components', clear: 'Clear search',
+  search: 'Search', placeholder: 'Search plugins and components', clear: 'Clear search',
+  series: 'Modular Improvement Plan', other: 'Other DSH plugins', features: 'Search plugins and features',
   count: 'Results · {count}', empty: 'No matching plugins. Try a different name or ID.',
   denied: 'You don’t have permission to view the plugin list.',
   readOnly: 'You don’t have permission to change this setting.',
@@ -17,7 +18,8 @@ const en = {
 export const LABELS = {
   en,
   zh: {
-    tab: '搜索', placeholder: '搜索插件或包内成员', clear: '清空搜索',
+    search: '搜索', placeholder: '搜索插件或包内成员', clear: '清空搜索',
+    series: '模块化改良计划', other: '其他 DSH 插件', features: '搜索插件或功能',
     count: '共 {count} 项', empty: '没有找到匹配的插件，试试其他名称或标识。',
     denied: '当前无权查看插件列表。',
     readOnly: '当前无权更改此开关。',
@@ -32,7 +34,8 @@ export const LABELS = {
     matchAlias: '别称', matchTitle: '名称', matchDescription: '功能说明', matchIdentifier: '标识',
   },
   ja: {
-    tab: '検索', placeholder: 'プラグインやコンポーネントを検索', clear: '検索をクリア',
+    search: '検索', placeholder: 'プラグインやコンポーネントを検索', clear: '検索をクリア',
+    series: 'モジュール型改善計画', other: 'その他の DSH プラグイン', features: 'プラグインや機能を検索',
     count: '{count} 件', empty: '一致するプラグインがありません。別の名前や ID をお試しください。',
     denied: 'プラグイン一覧を表示する権限がありません。',
     readOnly: 'この設定を変更する権限がありません。',
@@ -47,7 +50,8 @@ export const LABELS = {
     matchAlias: '別名', matchTitle: '名前', matchDescription: '機能説明', matchIdentifier: '識別子',
   },
   de: {
-    tab: 'Suche', placeholder: 'Plugins und Komponenten suchen', clear: 'Suche löschen',
+    search: 'Suche', placeholder: 'Plugins und Komponenten suchen', clear: 'Suche löschen',
+    series: 'Modularer Verbesserungsplan', other: 'Weitere DSH-Plugins', features: 'Plugins und Funktionen suchen',
     count: 'Ergebnisse · {count}', empty: 'Keine Treffer. Versuchen Sie einen anderen Namen oder eine andere ID.',
     denied: 'Sie haben keine Berechtigung, die Plugin-Liste anzuzeigen.',
     readOnly: 'Sie haben keine Berechtigung, diese Einstellung zu ändern.',
@@ -62,7 +66,8 @@ export const LABELS = {
     matchAlias: 'Alias', matchTitle: 'Name', matchDescription: 'Beschreibung', matchIdentifier: 'Kennung',
   },
   es: {
-    tab: 'Buscar', placeholder: 'Buscar complementos y componentes', clear: 'Borrar búsqueda',
+    search: 'Buscar', placeholder: 'Buscar complementos y componentes', clear: 'Borrar búsqueda',
+    series: 'Plan de mejora modular', other: 'Otros complementos de DSH', features: 'Buscar complementos y funciones',
     count: 'Resultados · {count}', empty: 'Sin coincidencias. Prueba con otro nombre o ID.',
     denied: 'No tienes permiso para ver la lista de complementos.',
     readOnly: 'No tienes permiso para cambiar este ajuste.',
@@ -77,7 +82,8 @@ export const LABELS = {
     matchAlias: 'Alias', matchTitle: 'Nombre', matchDescription: 'Descripción', matchIdentifier: 'Identificador',
   },
   fr: {
-    tab: 'Recherche', placeholder: 'Rechercher des plugins et composants', clear: 'Effacer la recherche',
+    search: 'Recherche', placeholder: 'Rechercher des plugins et composants', clear: 'Effacer la recherche',
+    series: 'Plan d’amélioration modulaire', other: 'Autres extensions DSH', features: 'Rechercher une extension ou une fonction',
     count: 'Résultats · {count}', empty: 'Aucun résultat. Essayez un autre nom ou identifiant.',
     denied: 'Vous n’avez pas accès à la liste des plugins.',
     readOnly: 'Vous n’avez pas le droit de modifier ce réglage.',
@@ -92,7 +98,8 @@ export const LABELS = {
     matchAlias: 'Alias', matchTitle: 'Nom', matchDescription: 'Description', matchIdentifier: 'Identifiant',
   },
   pt: {
-    tab: 'Pesquisar', placeholder: 'Pesquisar plug-ins e componentes', clear: 'Limpar pesquisa',
+    search: 'Pesquisar', placeholder: 'Pesquisar plug-ins e componentes', clear: 'Limpar pesquisa',
+    series: 'Plano de melhoria modular', other: 'Outros plugins do DSH', features: 'Pesquisar plugins e funcionalidades',
     count: 'Resultados · {count}', empty: 'Nenhum resultado. Tente outro nome ou ID.',
     denied: 'Você não tem permissão para ver a lista de plug-ins.',
     readOnly: 'Você não tem permissão para alterar esta configuração.',
@@ -107,7 +114,8 @@ export const LABELS = {
     matchAlias: 'Apelido', matchTitle: 'Nome', matchDescription: 'Descrição', matchIdentifier: 'Identificador',
   },
   ru: {
-    tab: 'Поиск', placeholder: 'Поиск плагинов и компонентов', clear: 'Очистить поиск',
+    search: 'Поиск', placeholder: 'Поиск плагинов и компонентов', clear: 'Очистить поиск',
+    series: 'План модульных улучшений', other: 'Другие плагины DSH', features: 'Найти плагины и функции',
     count: 'Результаты · {count}', empty: 'Ничего не найдено. Попробуйте другое название или идентификатор.',
     denied: 'У вас нет доступа к списку плагинов.',
     readOnly: 'У вас нет прав на изменение этой настройки.',

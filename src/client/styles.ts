@@ -19,6 +19,7 @@ ${UNINSTALL_CSS}
   color: var(--dsw-alias-label-secondary);
 }
 .dsh-plugin-search .dps-key { margin-inline-start: auto; }
+.dsh-plugin-search .dps-group { margin: 16px 0 4px; font-size: 14px; line-height: 20px; font-weight: 600; }
 .dsh-plugin-search:not(:has(.dps-input input:focus)) .dps-key { visibility: hidden; }
 .dsh-plugin-search .dps-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; }
 .dsh-plugin-search .dps-result { min-width: 0; }

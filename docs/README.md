@@ -5,24 +5,24 @@
 
 ## 实现
 
-`plugins.tab` 提供搜索入口。DSH `0.3.0-rc.4` 把「已安装」固定在所有扩展页签之前。
-搜索、模块和开发插件独立打包[通用页签组件](../src/client/plugin-tab.tsx)和[排序实现](../src/client/tab-order.tsx)。
-搜索传入已有的搜索框与结果面板，省略面板标题。
-它们通过 `shell.overlay` 的同一 ID 和不同优先级注册，宿主每次只渲染一份，停用后由其余插件接替。
-三者全部停用时恢复宿主布局。
+[客户端入口](../src/client/index.tsx)通过 `ctx.provide` 提供可选服务 `atlasPluginSearch.Panel`，
+由万物在自己的页面中渲染。
+独立使用时，`plugins.detail.section` 只在 `@miorin/dsh-plugin-search` 自身的包详情中渲染搜索控件。
+两个入口分别在内存中保留关键词和筛选，插件不注册页签或重排页签。
 
-打开插件面板时，适配器订阅 `plugins.tab` 并核对原生滑块与页签 ID 序列。
-根据实际启用项将「搜索、模块、开发」移至「已安装」前，其余页签保持相对顺序。
-同一份位置表决定网格列、原生滑块落点、左右键循环和 Home、End 的目标。
-窄屏下减小水平间距，长标签可以横向滚动，选中项在显示范围外时会自动滚入视野。
-原生节点、页签 ID、默认选择和内容区内的键盘操作均保留。
-结构不匹配时沿用宿主顺序，离开插件页时释放订阅和按键监听。
+万物传入原生 `useRemoteAccess`、`openPackage`、日常视图 `children`、系列目录 `catalog`、
+预览入口 `openDiscovery` 和维护状态 `busy`。
+默认筛选且关键词为空时仅显示搜索控件和日常视图。搜索期间隐藏日常视图并保持挂载。
+按完整包名将目录标题、描述和关键词合并进包索引，未出现在原生列表中的目录项单独参与匹配。
+系列与其他 DSH 插件分别保留各自的相关度顺序，回车和方向键跟随显示顺序。
+未安装的系列项进入预览。维护期间禁止启停和卸载，包括在卸载预检时开始维护的情况。
 
-打开页签、清单变动、重连或重试时读取 `pluginManager.listBundles`。
+开始搜索、清单变动、重连或重试时读取 `pluginManager.listBundles`。
 有权限时并行调用 `pluginManager.listPlugins`，按 `entryId` 关联成员状态。
 读取失败时省略未知状态。`plugins.item` 提供内置配置项的当前标题和 ID，只为已注册的配置项补充同 ID 的内置元数据。
 常规结果按宿主的可见性规则筛选，包括「更多」中的官方插件。
-打开包或成员时调用页签的 `openPackage`，打开内置项时调用 `pluginNavigation.openItem`。
+打开包或成员时调用万物的 `openPackage`，独立搜索使用 `pluginNavigation.openBundle`。
+内置项使用 `pluginNavigation.openItem`。
 
 输入框沿用「开发模块化改良计划」集合编辑器使用的原生 `Input` 和放大镜图标。
 [搜索逻辑](../src/lib/client/search.ts)用 DSH 的 `TextSearchIndex` 在浏览器内建立索引。
@@ -101,9 +101,11 @@
 
 在本仓运行 `pnpm install --frozen-lockfile`、`npm test`、`npm run check` 和 `npm pack --dry-run --json`。
 在工作区根目录执行 `node tools/new-dsh-plugin/cli.mts --check plugins/dsh-plugin-search`。
-与模块、开发和插件页入口管理一同构建后，运行 `node tools/dsh-web-drive/verify-plugin-tabs.mts` 验证联动。
-用一次性 Web profile 分别检查独立包和聚合包，覆盖跨语言成员搜索、详情返回、空结果、窄屏和停用清理。
-升级 DSH 后，重新检查页签文字是否可见、滑块与按键顺序、默认页签和停用后的原生顺序。
+用一次性 Web profile 分别检查万物搜索和独立包详情，覆盖跨语言成员搜索、目录去重与预览、
+详情返回、空结果、窄屏和停用清理。
+升级 DSH 后，确认万物只有一个搜索框，停用插件搜索后仍可基本搜索，启停万物不影响独立包详情。
+
+### 历史记录（原独立页签）
 
 2026-12-18 在 DSH `0.3.0-rc.4` 上通过 24 项自动化测试，覆盖多语言匹配、重名成员、
 启停与安装状态、输入法确认、权限变更、失败重试、连接重置与卸载清理。

@@ -1,5 +1,4 @@
-Select a name to open its details. Use the switch beside a bundle or component to turn it on or off.
-The **Hidden** filter lists internal bundles and their components in read-only mode.
-The **Local** filter lists bundles installed from this machine.
-Turn a third-party bundle off to show its uninstall button.
-Press Esc to clear the search.
+Universe also finds features in the series you haven’t installed.
+Clear the search and choose **All** to return to the overview.
+To search independently, use the field below.
+Select a name for details or a switch to toggle a bundle or component.

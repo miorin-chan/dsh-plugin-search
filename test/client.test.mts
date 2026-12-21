@@ -30,10 +30,8 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
   const listeners = new Map()
   const disposers = []
   const opened = []
-  let tab, labels, tree, overlay
+  let detail, labels, tree, Panel
   let reads = 0
-  let tabs = [id, 'third-party']
-  let revision = 0
   function subscribe(key, fn) {
     assert.ok(!listeners.has(key))
     listeners.set(key, fn)
@@ -41,22 +39,21 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
   }
   const ctx = {
     effect(fn) { disposers.push(fn()) }, on: subscribe,
+    provide(name, service) {
+      assert.equal(name, 'atlasPluginSearch')
+      Panel = service.Panel
+      disposers.push(() => { Panel = undefined })
+    },
     remote: { $on: subscribe, pluginManager: { listBundles: () => read(++reads), listPlugins: readRows, ...writes } },
-    pluginNavigation: { openItem(id) { opened.push(['item', id]) } },
+    pluginNavigation: { openItem(id) { opened.push(['item', id]) }, openBundle(name) { opened.push(['bundle', name]) } },
     slots: {
-      subscribe, getVersion: slot => slot === 'plugins.tab' ? revision : 0,
-      entries: slot => slot === 'plugins.tab' ? tabs.map(id => ({ options: { id } }))
-        : [{ options: { id: 'shell', label: () => '运行命令' } }],
-      inject(slot, fn) { assert.ok(['plugins.tab', 'shell.overlay'].includes(slot)); return fn() },
+      subscribe, getVersion: () => 0,
+      entries: () => [{ options: { id: 'shell', label: () => '运行命令' } }],
+      inject(slot, fn) { assert.equal(slot, 'plugins.detail.section'); return fn() },
       register(options, component) {
-        if (options.name === 'shell.overlay') {
-          assert.equal(options.id, 'miorin.plugin-tab-order')
-          assert.equal(options.priority, -1000)
-          overlay = component
-          return () => { overlay = undefined }
-        }
-        tab = { options, component }
-        return () => { tab = undefined }
+        assert.deepEqual(options, { name: 'plugins.detail.section', id: registration.id })
+        detail = component
+        return () => { detail = undefined }
       },
     },
     locale: {
@@ -68,19 +65,18 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
     },
   }
   plugin.apply(ctx)
-  assert.equal(tab.options.label(), '搜索')
-  assert.equal(tab.options.id, id)
-  assert.equal(tab.options.order, -1000)
-  assert.equal(typeof overlay, 'function')
+  assert.equal(typeof detail, 'function')
+  assert.equal(typeof Panel, 'function')
   assert.equal(Object.keys(labels).length, 8)
   for (const locale of Object.values(labels)) {
     assert.deepEqual(Object.keys(locale).sort(), Object.keys(labels.en).sort())
     for (const key of ['local', 'noLocalResults', 'uninstallChanged', 'hidden', 'hiddenHint', 'noHiddenResults', 'bundleMembers']) assert.ok(locale[key].trim())
   }
   assert.equal(reads, 0)
-  const render = async (allowed = true, rowsAllowed = allowed, bundleWrite = allowed, rowWrite = rowsAllowed, remove = allowed) => act(async () => {
-    const view = createElement(tab.component, {
-      openPackage: name => opened.push(['bundle', name]),
+  const render = async (allowed = true, rowsAllowed = allowed, bundleWrite = allowed, rowWrite = rowsAllowed, remove = allowed, embed) => act(async () => {
+    const view = createElement(embed ? Panel : detail, {
+      ...(embed ? { ...embed, openPackage: name => opened.push(['native', name]), openDiscovery: name => opened.push(['discovery', name]) }
+        : { subject: { kind: 'bundle', pkg: { name: registration.id } } }),
       useRemoteAccess: endpoint => ({
         'pluginManager/listBundles': allowed, 'pluginManager/listPlugins': rowsAllowed,
         'pluginManager/setBundleEnabled': bundleWrite, 'pluginManager/setPluginEnabled': rowWrite,
@@ -97,13 +93,14 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
     await unmount()
     assert.equal(listeners.size, 0)
     for (const dispose of disposers.reverse()) dispose()
-    assert.equal(tab, undefined)
-    assert.equal(overlay, undefined)
+    assert.equal(detail, undefined)
+    assert.equal(Panel, undefined)
     assert.equal(labels, undefined)
   })
   return {
-    render, unmount, input, opened, listeners, overlay, reads: () => reads,
-    replaceTabs: next => act(async () => { tabs = next; revision++; listeners.get('plugins.tab')() }),
+    render, unmount, input, opened, listeners, detail, reads: () => reads,
+    embed: (catalog, busy = false, allowed = true) => render(allowed, allowed, allowed, allowed, allowed,
+      { catalog, busy, children: createElement('main', { className: 'daily' }) }),
     find: className => tree.root.findAllByProps({ className }),
     filter, select: value => act(async () => filter(value).onClick()),
     switches: () => tree.root.findAllByType('switch').map(node => node.props),
@@ -123,85 +120,133 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
 
 const dialogAction = ({ footer }, variant) => footer.props.children.find(node => node.props.variant === variant).props
 
-test('the tab order adjustment is active only on the Plugins panel and is disposed on unload', async t => {
+const catalog = [
+  { name: pkg.name, title: '插件工具', description: '工具说明', keywords: ['工作流'], installed: true },
+  { name: 'new-plugin', title: '新功能', description: '功能介绍', keywords: ['工作流', '跨窗口'], installed: false },
+]
+
+test('only the search bundle detail hosts standalone search and the two entries keep separate queries', async t => {
   const page = setup(t)
-  const document = Object.assign(new EventTarget(), { querySelector: () => null })
-  const add = t.mock.method(document, 'addEventListener')
-  const remove = t.mock.method(document, 'removeEventListener')
-  globalThis.document = document
-  globalThis.CSS = { supports: () => true, escape: text => text }
-  t.after(() => { delete globalThis.document; delete globalThis.CSS })
-  const view = activePanelId => createElement(page.overlay, { usePanelInfo: select => select({ activePanelId }) })
-  let tree
-  await act(async () => { tree = create(view('settings')) })
-  assert.equal(tree.toJSON(), null)
-  assert.equal(add.mock.callCount(), 0)
-  await act(async () => tree.update(view('plugins')))
-  assert.equal(tree.toJSON().type, 'style')
-  assert.equal(add.mock.calls[0].arguments[0], 'keydown')
-  await act(async () => tree.update(view(null)))
-  assert.equal(tree.toJSON(), null)
-  assert.deepEqual(remove.mock.calls[0].arguments, add.mock.calls[0].arguments)
-  await act(async () => tree.update(view('plugins')))
-  await act(async () => tree.unmount())
-  assert.deepEqual(remove.mock.calls[1].arguments, add.mock.calls[1].arguments)
+  for (const subject of [{ kind: 'row', pkg: { name: registration.id } }, { kind: 'item' }, { kind: 'bundle', pkg }]) {
+    assert.equal(page.detail({ subject }), null)
+  }
+  await page.render()
+  assert.equal(page.find('dsh-plugin-search')[0].props['data-mode'], 'standalone')
+  assert.equal(page.input().placeholder, '搜索插件或包内成员')
+  await page.type('reload')
+  await page.select('enabled')
+  await page.unmount()
+  await page.embed(catalog)
+  assert.equal(page.input().value, '')
+  assert.equal(page.filter('all')['aria-pressed'], true)
+  await page.type('跨窗口')
+  await page.unmount()
+  await page.render()
+  assert.equal(page.input().value, 'reload')
+  assert.equal(page.filter('enabled')['aria-pressed'], true)
+  assert.equal(page.find('dps-group').length, 0)
 })
 
-test('tab changes share one visual and keyboard order and unfamiliar layouts retain native navigation', async t => {
+test('the embedded input leaves the daily view mounted and fetches inventory only for searches and filters', async t => {
   const page = setup(t)
-  let keydown
-  globalThis.document = {
-    querySelector: () => null,
-    addEventListener(type, listener) { assert.equal(type, 'keydown'); assert.equal(keydown, undefined); keydown = listener },
-    removeEventListener(type, listener) { assert.equal(listener, keydown); keydown = undefined },
-  }
-  globalThis.CSS = { supports: () => true, escape: text => text }
-  globalThis.HTMLButtonElement = class { matches(selector) { return selector === 'button[role="tab"]' } }
-  t.after(() => { delete globalThis.document; delete globalThis.CSS; delete globalThis.HTMLButtonElement })
-  let tree
-  await act(async () => { tree = create(createElement(page.overlay, { usePanelInfo: select => select({ activePanelId: 'plugins' }) })) })
-  try {
-    const group = [id, 'dsh-atlas-atlas', 'dsh-atlas-dev']
-    for (let mask = 1; mask < 8; mask++) {
-      const leading = group.filter((_, i) => mask & (1 << i))
-      const rest = ['third-party', 'discover', 'connectors']
-      const native = ['installed', 'extra', ...leading, ...rest]
-      const shown = [...leading, 'installed', 'extra', ...rest]
-      await page.replaceTabs(native.slice(1))
-      const css = tree.toJSON().children.join('')
-      const calls = []
-      const tabs = native.map(name => Object.assign(new HTMLButtonElement(), {
-        focus: () => calls.push(`focus ${name}`), click: () => calls.push(`click ${name}`),
-      }))
-      const list = { matches: selector => css.includes(selector), querySelectorAll: () => tabs }
-      for (const tab of tabs) tab.parentElement = list
-      function press(name, key, extra = {}) {
-        keydown({ target: tabs[native.indexOf(name)], key, preventDefault: () => calls.push('prevent'),
-          stopPropagation: () => calls.push('stop'), ...extra })
-        return calls.splice(0)
-      }
-      for (const [i, name] of shown.entries()) {
-        const selector = `button[role="tab"]:nth-child(${native.indexOf(name) + 2})`
-        assert.ok(css.includes(`${selector} { order: ${i};`))
-        assert.ok(css.includes(`${selector}[aria-selected="true"]) > span[aria-hidden="true"]:first-child { transform: translateX(${i * 100}%)`))
-        for (const [key, next] of [['ArrowRight', shown[(i + 1) % shown.length]], ['ArrowLeft', shown.at(i - 1)],
-          ['Home', shown[0]], ['End', shown.at(-1)]]) {
-          assert.deepEqual(press(name, key), ['prevent', 'stop', `focus ${next}`, `click ${next}`])
-        }
-      }
-      for (const flag of ['defaultPrevented', 'isComposing', 'ctrlKey', 'altKey', 'metaKey', 'shiftKey']) {
-        assert.deepEqual(press('installed', 'ArrowLeft', { [flag]: true }), [])
-      }
-      assert.deepEqual(press('installed', 'Enter'), [])
-      list.matches = () => false
-      assert.deepEqual(press('installed', 'Home'), [])
-    }
-    for (const invalid of [['discover'], [id, id], [id, ''], ['installed', id]]) {
-      await page.replaceTabs(invalid)
-      assert.equal(tree.toJSON(), null)
-      assert.equal(keydown, undefined)
-    }
-  } finally { await act(async () => tree.unmount()) }
+  await page.embed(catalog)
+  const daily = page.find('daily')[0]
+  assert.equal(page.find('dsh-plugin-search')[0].props['data-mode'], 'universe')
+  assert.equal(page.input().placeholder, '搜索插件或功能')
+  assert.equal(page.reads(), 0)
+  assert.equal(daily.parent.props.hidden, false)
+  await page.type('   ')
+  assert.equal(page.reads(), 0)
+  await page.select('notInstalled')
+  assert.equal(daily.parent.props.hidden, true)
+  assert.equal(page.reads(), 1)
+  assert.deepEqual(page.results().map(row => row['data-plugin-search-result']), ['new-plugin'])
+  await page.type('跨窗口')
+  await page.key('Escape')
+  assert.equal(daily.parent.props.hidden, true)
+  await page.select('all')
+  assert.equal(page.find('daily')[0], daily)
+  assert.equal(daily.parent.props.hidden, false)
+  assert.deepEqual(page.results(), [])
+  assert.equal(page.listeners.has('plugin-manager/changed'), false)
+  await page.type('工作流')
+  await page.embed(catalog, false, false)
+  assert.equal(daily.parent.props.hidden, false)
+  assert.match(page.status(), /无权查看/)
+})
+
+test('catalog keywords augment native packages and group unique results in keyboard order', async t => {
+  const other = { ...pkg, name: 'external', description: '工作流' }
+  const page = setup(t, () => success(other, pkg))
+  const names = () => page.results().map(row => row['data-plugin-search-result'])
+  await page.embed([...catalog, ...catalog])
+  await page.type('工作流')
+  assert.deepEqual(page.find('dps-group').map(node => node.children[0]), ['模块化改良计划', '其他 DSH 插件'])
+  assert.deepEqual(names(), [pkg.name, 'new-plugin', other.name])
+  assert.equal(page.status(), '共 3 项')
+  assert.equal(page.switches().length, 2)
+  await page.key('Enter')
+  await act(async () => page.results()[1].onClick())
+  assert.deepEqual(page.opened, [['native', pkg.name], ['discovery', 'new-plugin']])
+  assert.equal(page.input().value, '工作流')
+  await page.select('enabled')
+  assert.deepEqual(names(), [pkg.name, other.name])
+  await page.unmount()
+  await page.embed(catalog)
+  assert.equal(page.filter('enabled')['aria-pressed'], true)
+  assert.equal(page.input().value, '工作流')
+  await page.select('notInstalled')
+  assert.deepEqual(names(), ['new-plugin'])
+  await page.key('Enter')
+  assert.deepEqual(page.opened.at(-1), ['discovery', 'new-plugin'])
+  await page.select('local')
+  assert.deepEqual(names(), [])
+  await page.select('hidden')
+  assert.deepEqual(names(), [])
+})
+
+test('a native missing package and a catalog hit use one discovery action until installed', async t => {
+  const missing = { name: 'new-plugin', official: true, installed: false, enabled: false, availability: 'missing', rows: [] }
+  let current = missing
+  const page = setup(t, () => success(current))
+  await page.embed(catalog)
+  await page.type('跨窗口')
+  assert.equal(page.results().length, 1)
+  assert.equal(page.switches().length, 0)
+  await page.key('Enter')
+  current = { ...missing, installed: true, enabled: true, availability: 'profile' }
+  await act(async () => page.listeners.get('plugin-manager/changed')())
+  assert.equal(page.results().length, 1)
+  assert.equal(page.switches().length, 1)
+  await page.key('Enter')
+  assert.deepEqual(page.opened, [['discovery', 'new-plugin'], ['native', 'new-plugin']])
+})
+
+test('Universe maintenance blocks switches, removals, open confirmations and an in-flight uninstall precheck', async t => {
+  const preflight = Promise.withResolvers()
+  const calls = []
+  const page = setup(t, n => n === 2 ? preflight.promise : success(local), async () => success(), {
+    setBundleEnabled() { calls.push('toggle') }, removeBundle() { calls.push('remove') },
+  })
+  await page.embed(catalog, true)
+  await page.select('local')
+  assert.equal(page.trash()[0].disabled, true)
+  assert.equal(page.switches()[0].disabled, true)
+  page.switches()[0].onChange(true)
+  await act(async () => page.trash()[0].onClick())
+  assert.equal(page.dialog().open, false)
+  await page.embed(catalog)
+  await act(async () => page.trash()[0].onClick())
+  assert.equal(page.dialog().open, true)
+  await page.embed(catalog, true)
+  assert.equal(page.dialog().open, false)
+  await page.embed(catalog)
+  await act(async () => page.trash()[0].onClick())
+  await page.confirm()
+  await page.embed(catalog, true)
+  await act(async () => preflight.resolve(success(local)))
+  assert.match(page.notice(), /安装状态已变化/)
+  assert.deepEqual(calls, [])
 })
 
 test('search stays local, opens native pages, preserves a query and ignores IME confirmation', async t => {

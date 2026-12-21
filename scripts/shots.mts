@@ -1,4 +1,4 @@
-import { addSiblingPlugin, clickControl, openPlugins, pluginTab, q, type Pilot } from '@miorin/dsh-plugin-shots'
+import { addSiblingPlugin, clickControl, openPackage, q, type Pilot } from '@miorin/dsh-plugin-shots'
 
 const section = q('.dsh-plugin-search')
 const inputSelector = '.dsh-plugin-search input[type="search"]'
@@ -15,8 +15,7 @@ const pilot: Pilot = {
     id: 'main',
     async capture(page, context) {
       const query = context.pick('翻译', 'translate')
-      await openPlugins(page, context.locale)
-      await clickControl(page, pluginTab('dsh-plugin-search'), 'Plugin search tab')
+      await openPackage(page, '@miorin/dsh-plugin-search', context.locale)
       await page.waitFor(`Boolean(${section}) && Boolean(${input})`, 20_000)
       await clickControl(page, input, 'Plugin search input')
       assertType(await page.typeInto(inputSelector, query))
