@@ -5,6 +5,7 @@
     {
       "id": "enabled",
       "control": "switch",
+      "group": "@miorin/dsh-atlas-profile#plugin",
       "title": {
         "de": "Plugin-Suche",
         "en": "Plugin search",
