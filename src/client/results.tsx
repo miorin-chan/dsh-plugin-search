@@ -4,10 +4,11 @@ import {
   PluginArtworkSearch, PluginArtworkSubagent, PluginArtworkTerminal, StateDot, Tag, type StateDotState,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useId, useState, type FocusEvent, type KeyboardEventHandler, type ReactNode } from 'react'
-import { fuzzySource, type Result, type SearchFilter } from '../lib/client/search.js'
+import { fuzzySource, isLocal, type Result, type SearchFilter } from '../lib/client/search.js'
 import { describeMatch, type Match } from '../lib/search-match.js'
 import type { PluginSwitches } from './plugin-switches.js'
 import { marked, MatchReasons, type ReasonLabel } from './search-evidence.js'
+import type { Uninstall } from './uninstall.js'
 
 const PREVIEW_COUNT = 3
 
@@ -17,6 +18,7 @@ interface RowProps {
   query: string
   filter: SearchFilter
   switches: PluginSwitches
+  removal: Uninstall
   reasonLabel: ReasonLabel
   t: TranslateNS<'dsh-plugin-search'>
   manager: TranslateNS<'pluginManager'>
@@ -78,7 +80,7 @@ function revealCard({ currentTarget }: FocusEvent<HTMLButtonElement>) {
 }
 
 export function ResultRow(props: RowProps) {
-  const { result: { target, members, heading }, switches, reasonLabel, id, t, manager, resolveText, onOpen, onKey } = props
+  const { result: { target, members, heading }, switches, removal, reasonLabel, id, t, manager, resolveText, onOpen, onKey } = props
   const [expandedFor, setExpandedFor] = useState<string>()
   const selection = `${props.filter}/${props.query}`
   const expanded = expandedFor === selection
@@ -111,8 +113,12 @@ export function ResultRow(props: RowProps) {
         <Summary title={title} description={description} hit={heading} reasonLabel={reasonLabel}
           identifiers={hidden ? [id] : undefined}
           version={pkg?.version && props.query.trim() ? manager('versionTag', { version: pkg.version }) : undefined}
-          badge={missing && <Tag>{pkg.installed ? manager('statusMissingFiles') : t('notInstalled')}</Tag>} />
+          badge={<>
+            {pkg && !hidden && isLocal(pkg) && <Tag tone="info">{t('local')}</Tag>}
+            {missing && <Tag>{pkg.installed ? manager('statusMissingFiles') : t('notInstalled')}</Tag>}
+          </>} />
       </>, id)}
+      {pkg && !hidden && removal.button(pkg, title, switches.busy)}
       {bundleStatus}
     </div>
     {visible.length > 0 && <div className="dps-members" id={memberList}>

@@ -42,11 +42,14 @@ function reason(error: ManagementError | undefined, t: Translate): string {
     case 'incompatible-version': return t('reasonIncompatibleVersionUnnamed')
     case 'unsupported-platform': return t('reasonUnsupportedPlatform')
     case 'bundle-in-use': return t('reasonBundleInUse')
+    case 'not-removable': return t('reasonNotRemovable')
+    case 'stop-profile': return t('reasonStopProfile')
     default: return error?.diagnostic || t('reasonOperationError')
   }
 }
 
-function changeNotice(result: ChangeResult, name: string, t: Translate, failure: (detail: string) => string) {
+/** Word a manager result for a toast. An applied change needs no notice. */
+export function changeNotice(result: ChangeResult, name: string, t: Translate, failure: (detail: string) => string) {
   switch (result.application) {
     case 'applied': return undefined
     case 'overridden': return t('overriddenNotice', { name })

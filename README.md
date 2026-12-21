@@ -3,7 +3,7 @@
 [简体中文](README.zh.md)
 
 Open **Plugins → Search** to find a plugin or component by name, package, ID or description.
-Search works across translations. For example, `重装` can find the local reload plugin in an English interface.
+Search works across translations. For example, `撤回消息` finds **Left Unsaid** in an English interface.
 Use the arrow keys to move through results, Enter to open one and Escape to clear the query.
 
 Use the switch beside a bundle or component to turn it on or off directly in the results.
@@ -12,6 +12,13 @@ If a bundle is off, turn it on first to manage its components.
 Click the icon, name, description or empty space in a bundle or built-in settings row to open its details.
 Selecting a component opens its bundle.
 Expanding a list or using a switch keeps you on the Search tab.
+
+Choose **Local** to see only bundles installed from a local directory or archive.
+They carry a **Local** tag under the other filters too.
+Turn a third-party bundle off to show a red trash button beside its switch.
+Confirming it uninstalls the bundle from the current profile and keeps your query and filter.
+Aggregate bundles can only be uninstalled as a whole.
+Source files in a local directory stay in place.
 
 ## Screenshots
 

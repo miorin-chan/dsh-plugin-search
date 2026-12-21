@@ -8,8 +8,8 @@ import { TextSearchIndex, type SearchKeys } from '@deepseek-ai/dsh-util-text-sea
 import { aliasesFor, canSplit, combine, fields, matchParts, searchTerms, type Match, type Source } from '../search-match.js'
 import { memberState, SEARCH_FILTERS, type SearchState } from '../search-state.js'
 
-// Hidden is a separate inventory view, independent of a bundle's activation state.
-export const FILTERS = [...SEARCH_FILTERS, 'hidden'] as const
+// Local narrows by installation source. Hidden is a separate inventory view. Neither depends on activation.
+export const FILTERS = [...SEARCH_FILTERS, 'local', 'hidden'] as const
 export type SearchFilter = typeof FILTERS[number]
 type BuiltIn = OfficialItem & Pick<BundleInfo['rows'][number], 'meta'>
 export type Target = { kind: 'bundle' | 'hidden'; bundle: BundleInfo; state?: SearchState } | { kind: 'item'; item: BuiltIn }
@@ -47,6 +47,11 @@ export function listedBundles(bundles: readonly BundleInfo[], enabledRows: Reado
     return bundle.listedByDefault !== false || bundle.installed || bundle.enabled
       || bundle.rows.some(row => row.entryId !== undefined && enabledRows.has(row.entryId))
   })
+}
+
+/** The Host reports a profile dependency on a directory or archive as an absolute `link:` or `file:` spec. */
+export function isLocal(bundle: BundleInfo): boolean {
+  return bundle.installed && bundle.availability !== 'installation' && /^(?:link|file):/i.test(bundle.source ?? '')
 }
 
 /** Host-supplied bundles can be switched without an explicit installation in the profile. */
@@ -139,7 +144,9 @@ export function createSearch(
     const { candidates, index } = filter === 'hidden'
       ? hidden ??= buildIndex('hidden', bundles.filter(bundle => HIDDEN_BUNDLES.has(bundle.name)), [], language, live)
       : listed
-    const showMembers = query.trim() !== '' || filter !== 'all'
+    // All and Local list packages. The other views also break down what each package contains.
+    const byPackage = filter === 'all' || filter === 'local'
+    const showMembers = query.trim() !== '' || !byPackage
     const terms = searchTerms(query)
     const hits = index.search(query)
     // Add joined Chinese phrases after native hits. Never pool words across sibling rows.
@@ -153,7 +160,7 @@ export function createSearch(
     }
     // An exact package name can scope a filter, even if the package and member switches differ.
     const scoped = new Map<Target, Match>()
-    if (filter !== 'all' && terms.length) {
+    if (!byPackage && terms.length) {
       const name = terms.join('')
       // A hidden package has no detail page to visit when only its heading matches.
       const memberHits = filter === 'hidden' ? new Set([...ranked].filter(hit => hit.member).map(hit => hit.target)) : undefined
@@ -169,7 +176,9 @@ export function createSearch(
     let incomplete = false
     const grouped = new Map<Target, Result>()
     for (const { target, member, sources } of ranked) {
-      if (filter !== 'all' && filter !== 'hidden') {
+      if (filter === 'local') {
+        if (target.kind !== 'bundle' || !isLocal(target.bundle)) continue
+      } else if (filter !== 'all' && filter !== 'hidden') {
         if (target.kind === 'item') continue
         if (member && !member.state && target.state === 'enabled' && filter !== 'notInstalled') incomplete = true
         if ((member ? member.state : target.state) !== filter) continue

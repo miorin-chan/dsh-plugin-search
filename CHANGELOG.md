@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Filter by **Local** to list bundles installed from a local directory or archive, and tag them in every result list.
+  This replaces the Plugins → Local tab of `@miorin/dsh-local-plugin-reload`.
+- Uninstall a disabled third-party bundle from its search result after confirming.
+
 ## 0.1.0 — 2026-12-19
 
 - Add a Plugins → Search tab to find installed bundles, bundle members, and hidden DSH bundles by localized title,

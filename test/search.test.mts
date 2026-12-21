@@ -135,6 +135,30 @@ test('state filters respect native availability, including bundled tools and mis
   assert.deepEqual(names('disabled', '终端'), [])
 })
 
+test('Local covers linked directories and archives regardless of activation, and excludes other sources', () => {
+  const linked = { ...atlas, source: 'link:/work/toolkit', availability: 'profile' }
+  const bundles = [
+    linked, { ...simple, name: 'archive', source: 'file:/tmp/plugin.tgz', enabled: true },
+    { ...simple, name: 'windows', source: 'link:C:\\plugins\\example' },
+    { ...simple, name: 'registry', source: 'registry@1.0.0' }, { ...simple, name: 'git', source: 'github:example/plugin' },
+    { ...simple, name: 'url', source: 'https://example.org/plugin.tgz' }, { ...simple, name: 'unknown' },
+    { ...simple, name: 'shipped', source: 'link:/dsh/shipped', availability: 'installation' },
+    { ...simple, name: 'offered', source: 'link:/dsh/offered', installed: false, official: true, availability: 'missing' },
+  ]
+  const find = createSearch(bundles, [{ id: 'shell', label: '终端' }], 'zh')
+  const names = query => find(query, 'local').results.map(({ target }) => target.bundle.name)
+  assert.deepEqual(names(''), [linked.name, 'archive', 'windows'])
+  assert.ok(find('', 'local').results.every(({ members }) => members.length === 0))
+  assert.deepEqual(names('终端'), [])
+  assert.deepEqual(names('registry'), [])
+  // A source filter narrows packages without widening an exact package name to all of its members.
+  for (const query of ['重新安装', linked.name]) {
+    const [local] = find(query, 'local').results, [all] = find(query).results
+    assert.deepEqual(local.members.map(member => member.rowId), all.members.map(member => member.rowId), query)
+  }
+  assert.equal(find('重新安装', 'local').incomplete, false)
+})
+
 test('filters matching children individually and retains only their parent as a navigation target', () => {
   const mixed = { ...atlas, enabled: true, rows: atlas.rows.map(row => ({ ...row, entryId: row.rowId })) }
   const entries = [{ entryId: 'audit-files', enabled: true }, { entryId: 'local-restore', enabled: false }]

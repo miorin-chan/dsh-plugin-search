@@ -53,9 +53,15 @@
 状态不明的成员只在「全部」中显示，影响当前筛选时给出提示。
 输入关键词和切换筛选条件都只查询当前清单。
 
+### 本地来源
+
+「本地」只加在「搜索」自己的筛选列表里，与「模块」共用的四项常规筛选不变。
+`BundleInfo.source` 以 `link:` 或 `file:` 开头、已安装且不是宿主随附的包归入本地来源。
+这项筛选只看包的来源，留空时不展开成员，输入关键词后按「全部」的规则列出匹配成员。
+
 ### 只读查看内部包
 
-只有「搜索」在原生 `Button` 按钮组中追加「已隐藏」。
+「已隐藏」同样只出现在「搜索」的原生 `Button` 按钮组中。
 首次选中时，[搜索逻辑](../src/lib/client/search.ts)为内部包另建索引。
 它取 `listBundles` 返回的包名与 `@deepseek-ai/dsh-official-bundles` 导出的 `HIDDEN_BUNDLES` 的交集。
 仅限桌面或 `listedByDefault: false` 都不会让普通包进入这个索引。
@@ -82,11 +88,20 @@
 成员清单读取失败时，「全部」仍显示匹配成员，并提供重试按钮。
 重试只重新读取清单，保留关键词和筛选。
 
+### 在搜索结果中卸载
+
+[卸载控件](../src/client/uninstall.tsx)沿用原生详情页的垃圾桶、确认框和文案。
+有 `pluginManager/removeBundle` 权限，且包已停用、可移除、非官方时才显示按钮，不限安装来源。
+确认框放在结果列表之外，清单刷新不会使它消失。
+确认后先重新读取清单，核对启停状态、来源和版本，再调用 `pluginManager.removeBundle`。
+卸载与启停互相等待，结束后主动刷新清单。
+结果提示复用启停控件的 `changeNotice`，其源码由工作区模板同步到「搜索」和「开发」。
+
 ## 验证
 
 在本仓运行 `pnpm install --frozen-lockfile`、`npm test`、`npm run check` 和 `npm pack --dry-run --json`。
 在工作区根目录执行 `node tools/new-dsh-plugin/cli.mts --check plugins/dsh-plugin-search`。
-与模块、开发、插件页入口管理和本地插件重载一同构建后，运行 `node tools/dsh-web-drive/verify-plugin-tabs.mts` 验证联动。
+与模块、开发和插件页入口管理一同构建后，运行 `node tools/dsh-web-drive/verify-plugin-tabs.mts` 验证联动。
 用一次性 Web profile 分别检查独立包和聚合包，覆盖跨语言成员搜索、详情返回、空结果、窄屏和停用清理。
 升级 DSH 后，重新检查页签文字是否可见、滑块与按键顺序、默认页签和停用后的原生顺序。
 

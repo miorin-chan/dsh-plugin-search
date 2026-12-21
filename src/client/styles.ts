@@ -1,9 +1,11 @@
 import { PLUGIN_SWITCH_CSS } from './plugin-switches.js'
 import { SEARCH_FILTER_CSS } from './search-filters.js'
+import { UNINSTALL_CSS } from './uninstall.js'
 
 export const CSS = `
 ${PLUGIN_SWITCH_CSS}
 ${SEARCH_FILTER_CSS}
+${UNINSTALL_CSS}
 .dsh-plugin-search { min-width: 0; color: var(--dsw-alias-label-primary); }
 .dsh-plugin-search .dps-field { position: relative; display: flex; min-width: 0; align-items: center; }
 .dsh-plugin-search .dps-input { flex: 1; min-width: 0; padding-inline-end: 34px; }

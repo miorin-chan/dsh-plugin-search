@@ -13,7 +13,8 @@ await import('../client.js')
 assert.equal(registration.id, '@miorin/dsh-plugin-search')
 const plugin = registration.factory(specifier => {
   if (specifier === '@deepseek-ai/dsh-client-ui-primitives') {
-    return new Proxy({ Button: 'button', Input: 'input', Tag: 'span', Switch: 'switch', StateDot: 'dot', Toast: 'toast' },
+    return new Proxy({ Button: 'button', Input: 'input', Tag: 'span', Switch: 'switch', StateDot: 'dot', Toast: 'toast',
+      Modal: 'modal', Tooltip: ({ children }) => children },
       { get: (obj, key) => obj[key] ?? 'svg' })
   }
   assert.ok(['react', 'react/jsx-runtime'].includes(specifier), `unexpected external module ${specifier}`)
@@ -31,7 +32,7 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
   const opened = []
   let tab, labels, tree, overlay
   let reads = 0
-  let tabs = [id, 'dsh-local-plugin-reload']
+  let tabs = [id, 'third-party']
   let revision = 0
   function subscribe(key, fn) {
     assert.ok(!listeners.has(key))
@@ -74,15 +75,16 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
   assert.equal(Object.keys(labels).length, 8)
   for (const locale of Object.values(labels)) {
     assert.deepEqual(Object.keys(locale).sort(), Object.keys(labels.en).sort())
-    for (const key of ['hidden', 'hiddenHint', 'noHiddenResults', 'bundleMembers']) assert.ok(locale[key].trim())
+    for (const key of ['local', 'noLocalResults', 'uninstallChanged', 'hidden', 'hiddenHint', 'noHiddenResults', 'bundleMembers']) assert.ok(locale[key].trim())
   }
   assert.equal(reads, 0)
-  const render = async (allowed = true, rowsAllowed = allowed, bundleWrite = allowed, rowWrite = rowsAllowed) => act(async () => {
+  const render = async (allowed = true, rowsAllowed = allowed, bundleWrite = allowed, rowWrite = rowsAllowed, remove = allowed) => act(async () => {
     const view = createElement(tab.component, {
       openPackage: name => opened.push(['bundle', name]),
       useRemoteAccess: endpoint => ({
         'pluginManager/listBundles': allowed, 'pluginManager/listPlugins': rowsAllowed,
         'pluginManager/setBundleEnabled': bundleWrite, 'pluginManager/setPluginEnabled': rowWrite,
+        'pluginManager/removeBundle': remove,
       })[endpoint] ?? false,
     })
     if (tree) tree.update(view)
@@ -105,6 +107,9 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
     find: className => tree.root.findAllByProps({ className }),
     filter, select: value => act(async () => filter(value).onClick()),
     switches: () => tree.root.findAllByType('switch').map(node => node.props),
+    trash: () => tree.root.findAll(node => node.type === 'button' && node.props['data-plugin-uninstall']).map(node => node.props),
+    dialog: () => tree.root.findByType('modal').props,
+    confirm: () => act(async () => { dialogAction(tree.root.findByType('modal').props, 'primary').onClick() }),
     notice: () => tree.root.findAllByType('toast')[0]?.props.text,
     results: () => tree.root.findAll(node => Boolean(node.props['data-plugin-search-result'])).map(node => node.props),
     status: () => tree.root.findByProps({ role: 'status' }).children.join(''),
@@ -115,6 +120,8 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
     })),
   }
 }
+
+const dialogAction = ({ footer }, variant) => footer.props.children.find(node => node.props.variant === variant).props
 
 test('the tab order adjustment is active only on the Plugins panel and is disposed on unload', async t => {
   const page = setup(t)
@@ -157,7 +164,7 @@ test('tab changes share one visual and keyboard order and unfamiliar layouts ret
     const group = [id, 'dsh-atlas-atlas', 'dsh-atlas-dev']
     for (let mask = 1; mask < 8; mask++) {
       const leading = group.filter((_, i) => mask & (1 << i))
-      const rest = ['dsh-local-plugin-reload', 'discover', 'connectors']
+      const rest = ['third-party', 'discover', 'connectors']
       const native = ['installed', 'extra', ...leading, ...rest]
       const shown = [...leading, 'installed', 'extra', ...rest]
       await page.replaceTabs(native.slice(1))
@@ -624,7 +631,7 @@ test('Hidden is a searchable, expandable, read-only list even with full write ac
   ), { setPluginEnabled: write, setBundleEnabled: write })
   await page.render()
   const filters = page.find('dsh-search-filters')[0].findAllByType('button')
-  assert.deepEqual(filters.map(button => button.props['data-search-filter']), ['all', 'enabled', 'disabled', 'notInstalled', 'hidden'])
+  assert.deepEqual(filters.map(button => button.props['data-search-filter']), ['all', 'enabled', 'disabled', 'notInstalled', 'local', 'hidden'])
   assert.equal(page.filter('hidden').children, '已隐藏')
   assert.deepEqual(page.results().map(result => result['data-plugin-search-result']), ['item:shell', managed.name])
   await page.select('hidden')
@@ -700,4 +707,124 @@ test('Hidden keeps unknown members during retries and never suggests All for an 
   await page.render(false)
   assert.deepEqual(page.find('dps-result'), [])
   assert.match(page.status(), /无权查看/)
+})
+
+const local = { ...managed, name: 'linked', source: 'link:/work/linked', version: '1.0.0', removable: true, enabled: false }
+
+test('Local lists linked bundles with a badge, keeps the query and survives a trip to the detail page', async t => {
+  const registry = { ...managed, name: 'from-npm', source: 'from-npm@1.0.0' }
+  const page = setup(t, () => success(local, registry))
+  const names = () => page.results().map(item => item['data-plugin-search-result'])
+  const badges = () => page.find('dps-heading').flatMap(node => node.findAll(child => child.props.tone === 'info'))
+    .map(node => node.props.children)
+  await page.render()
+  assert.deepEqual(names(), ['item:shell', local.name, registry.name])
+  assert.deepEqual(badges(), ['本地'])
+  await page.select('local')
+  assert.deepEqual(names(), [local.name])
+  assert.equal(page.find('dps-member').length, 0)
+  await page.type('reload')
+  assert.equal(page.find('dps-member').length, 1)
+  await page.key('Enter')
+  assert.deepEqual(page.opened, [['bundle', local.name]])
+  await page.unmount()
+  await page.render()
+  assert.equal(page.filter('local')['aria-pressed'], true)
+  assert.deepEqual(names(), [local.name])
+  await page.type('from-npm')
+  assert.equal(page.status(), '没有匹配的本地插件。')
+  assert.equal(page.reads(), 2)
+})
+
+test('only a disabled removable third-party bundle offers uninstall, and only with access', async t => {
+  let bundles = []
+  const page = setup(t, () => success(...bundles))
+  const names = () => page.trash().map(button => button['data-plugin-uninstall'])
+  bundles = [
+    local, { ...local, name: 'from-npm', source: 'from-npm@1.0.0' }, { ...local, name: 'broken', error: { code: 'operation-error' } },
+    { ...local, name: 'running', enabled: true }, { ...local, name: 'kept', removable: false },
+    { ...local, name: 'locked', readOnlyReason: 'management-required' }, { ...local, name: 'shipped', official: true },
+    { ...local, name: '@deepseek-ai/dsh-base' },
+  ]
+  await page.render()
+  assert.deepEqual(names(), [local.name, 'from-npm', 'broken'])
+  assert.equal(page.trash()[0]['aria-label'], 'uninstallLabel linked')
+  await page.select('hidden')
+  assert.deepEqual(names(), [])
+  await page.select('disabled')
+  assert.deepEqual(names(), [local.name, 'from-npm', 'broken'])
+  await page.render(true, true, true, true, false)
+  assert.deepEqual(names(), [])
+  assert.equal(page.dialog().open, false)
+})
+
+test('uninstall waits for confirmation, locks other writes and keeps the query and filter', async t => {
+  let bundles = [local, { ...local, name: 'sibling' }]
+  const removal = Promise.withResolvers()
+  const calls = []
+  const page = setup(t, () => success(...bundles), async () => success(), {
+    removeBundle(...args) { calls.push(args); return removal.promise },
+    setBundleEnabled() { assert.fail('a switch wrote during removal') },
+  })
+  await page.render()
+  await page.select('local')
+  await page.type('reload')
+  await act(async () => page.trash()[0].onClick())
+  assert.equal(page.dialog().open, true)
+  assert.equal(page.dialog().title, 'confirmUninstallTitle linked')
+  await act(async () => dialogAction(page.dialog(), 'outline').onClick())
+  assert.equal(page.dialog().open, false)
+  assert.deepEqual(calls, [])
+  await act(async () => page.trash()[0].onClick())
+  const { onClick } = dialogAction(page.dialog(), 'primary')
+  await act(async () => { onClick(); onClick() })
+  assert.deepEqual(calls, [[local.name]])
+  assert.equal(page.dialog().open, false)
+  assert.deepEqual(page.trash().map(button => [button.disabled, button['aria-busy']]), [[true, true], [true, false]])
+  assert.ok(page.switches().every(toggle => toggle.disabled))
+  page.switches()[0].onChange(true)
+  bundles = bundles.slice(1)
+  await act(async () => removal.resolve(applied))
+  assert.deepEqual(page.results().map(item => item['data-plugin-search-result']), ['sibling'])
+  assert.deepEqual(page.trash().map(button => button.disabled), [false])
+  assert.equal(page.notice(), undefined)
+  assert.equal(page.input().value, 'reload')
+  assert.equal(page.filter('local')['aria-pressed'], true)
+  assert.deepEqual(page.opened, [])
+})
+
+test('a bundle enabled, relinked, updated or removed behind the dialog is left alone', async t => {
+  for (const next of [{ enabled: true }, { source: 'link:/work/other' }, { version: '2.0.0' }, undefined]) {
+    let bundles = [local]
+    const page = setup(t, () => success(...bundles), async () => success(), { removeBundle: () => assert.fail('removed') })
+    await page.render()
+    await act(async () => page.trash()[0].onClick())
+    bundles = next ? [{ ...local, ...next }] : []
+    await page.confirm()
+    assert.equal(page.notice(), 'linked · 安装状态已变化，请核对列表后重试。')
+    assert.equal(page.results().length, next ? 2 : 1)
+    await page.unmount()
+  }
+})
+
+test('refused, failed, lost and pending-restart removals say so and keep the listed state', async t => {
+  let response
+  const page = setup(t, () => success(local), async () => success(), {
+    async removeBundle() { if (response instanceof Error) throw response; return response },
+  })
+  await page.render()
+  for (const [answer, message] of [
+    [{ ok: false, error: { message: 'denied' } }, 'linked · failedUninstall denied'],
+    [new Error('offline'), 'linked · failedUninstall offline'],
+    [{ ok: true, value: { application: 'failed', error: { code: 'not-removable' } } }, 'linked · failedUninstall reasonNotRemovable'],
+    [{ ok: true, value: { application: 'failed', error: { code: 'stop-profile' } } }, 'linked · failedUninstall reasonStopProfile'],
+    [{ ok: true, value: { application: 'overridden' } }, 'overriddenNotice linked'],
+    [{ ok: true, value: { application: 'restart-required', restartReason: 'no-hmr' } }, 'restartNotice restartReasonNoHmr'],
+  ]) {
+    response = answer
+    await act(async () => page.trash()[0].onClick())
+    await page.confirm()
+    assert.equal(page.notice(), message)
+    assert.equal(page.trash()[0].disabled, false)
+  }
 })

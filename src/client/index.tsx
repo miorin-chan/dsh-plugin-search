@@ -17,6 +17,7 @@ import { ResultRow } from './results.js'
 import { useReasonLabel } from './search-evidence.js'
 import { builtInItems, createSearch, FILTERS, type Result, type SearchFilter } from '../lib/client/search.js'
 import { CSS } from './styles.js'
+import { useUninstall } from './uninstall.js'
 
 const NS = 'dsh-plugin-search'
 export const inject = ['locale', 'slots', 'remote', 'remote.pluginManager', 'pluginNavigation']
@@ -99,10 +100,14 @@ export function apply(ctx: Context): void {
     const field = useRef<HTMLInputElement>(null)
     const list = useRef<HTMLUListElement>(null)
     const listId = useId()
+    const removal = useUninstall({
+      manager: ctx.remote.pluginManager, t: manager, changedLabel: t('uninstallChanged'),
+      canRemove: useRemoteAccess('pluginManager/removeBundle'), refresh,
+    })
     const switches = usePluginSwitches({
       manager: ctx.remote.pluginManager, t: manager, enabledLabel: t('enabled'), deniedLabel: t('readOnly'),
       plugins: inventory.status === 'ready' ? inventory.plugins : [], canSetBundles, canSetPlugins,
-      busy: inventory.status !== 'ready', refresh,
+      busy: inventory.status !== 'ready' || removal.busy, refresh,
     })
     const search = useMemo(() => {
       if (!canRead || inventory.status !== 'ready') return
@@ -163,11 +168,13 @@ export function apply(ctx: Context): void {
       : results.length ? t('count', { count: String(results.length) })
       : incomplete ? ''
       : hidden ? t('noHiddenResults')
+      : filter === 'local' ? t('noLocalResults')
       : filter !== 'all' ? t('noFilteredResults')
       : filtering ? t('empty') : manager('empty')
     return <section className="dsh-plugin-search" aria-label={t('tab')}>
       <style>{CSS}</style>
       {switches.notice}
+      {removal.dialog}
       <div className="dps-field" role="search">
         <Input type="search" ref={field} autoFocus={focusSearchOnOpen()}
           icon={<IconSearchOutlineRegular size={14} />} className="dps-input" autoComplete="off" spellCheck={false}
@@ -189,7 +196,7 @@ export function apply(ctx: Context): void {
         {results.map((result, index) => {
           const { target } = result
           const key = target.kind === 'item' ? `item:${target.item.id}` : target.bundle.name
-          return <ResultRow key={key} id={key} result={result} query={query} filter={filter} switches={switches} reasonLabel={reasonLabel} t={t} manager={manager}
+          return <ResultRow key={key} id={key} result={result} query={query} filter={filter} switches={switches} removal={removal} reasonLabel={reasonLabel} t={t} manager={manager}
             resolveText={text => ctx.locale.resolveText(text)} onOpen={() => open(result)} onKey={event => onKey(event, index)} />
         })}
       </ul>
