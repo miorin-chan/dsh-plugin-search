@@ -1,3 +1,3 @@
-在「万物」中还可查找未安装的系列功能。
-清空搜索并选择「全部」即可回到日常管理视图。单独使用时，在本页下方搜索。
-点名称打开详情，点开关启停插件或成员。
+![搜索「翻译」得到的插件，匹配文字已高亮](assets/screenshots/main-light.png)
+
+[查看使用指南](https://github.com/miorin-chan/dsh-plugin-search/blob/main/README.zh.md)

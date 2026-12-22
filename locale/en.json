@@ -2,6 +2,6 @@
   "meta": {
     "title": "Plugin search",
     "description": "Search plugins and components by name, ID or purpose in Universe or on this plugin’s detail page.",
-    "detail": "docs/DETAIL.en.md"
+    "detail": "docs/DETAIL.md"
   }
 }
