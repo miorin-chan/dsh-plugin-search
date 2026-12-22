@@ -27,7 +27,7 @@ Choose **Local** to see only bundles installed from a local directory or archive
 They carry a **Local** tag under the other filters too.
 Turn a third-party bundle off to show a red trash button beside its switch.
 Confirming it uninstalls the bundle from the current profile and keeps your query and filter.
-Aggregate bundles can only be uninstalled as a whole.
+A bundle with several components can only be uninstalled as a whole.
 Source files in a local directory stay in place.
 
 ## Standalone search
