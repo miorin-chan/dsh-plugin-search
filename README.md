@@ -54,7 +54,6 @@ Universe and standalone search remember their queries and filters separately for
 Opening a package from Universe lets you return directly.
 Standalone search and built-in settings use native navigation.
 
-Requires DeepSeek Harness `>=0.3.0-rc.4 <0.3.1-0`.
 To install from source, run `pnpm install --frozen-lockfile` in this checkout and select it in **Plugins → Add plugin**.
 
 [Project documentation](docs/README.md)
