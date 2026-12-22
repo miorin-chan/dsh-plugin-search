@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 — 2026-12-22
 
 - Search in Universe or on the Plugin search detail page.
   Remove the Search tab and its tab ordering logic.
@@ -9,6 +9,8 @@
   This replaces the Plugins → Local tab of `@miorin/dsh-local-plugin-reload`.
 - Uninstall a disabled third-party bundle from its search result after confirming.
 - Unfold the settings of an installed bundle beneath its search result in Universe.
+- Provide the embedded search engine and unfolded row settings for Atlas Universe, unify third-party notices,
+  shorten the detail page, and align localized copy.
 
 ## 0.1.0 — 2026-12-19
 
