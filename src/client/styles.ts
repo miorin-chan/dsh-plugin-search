@@ -66,6 +66,13 @@ ${UNINSTALL_CSS}
 .dsh-plugin-search .dps-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .dsh-plugin-search .dps-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; min-width: 0; }
 .dsh-plugin-search .dps-title { font-size: 14px; font-weight: 500; line-height: 20px; overflow-wrap: anywhere; }
+.dsh-plugin-search .dps-chevron { display: inline-flex; flex: none; color: var(--dsw-alias-label-tertiary); }
+.dsh-plugin-search .dps-chevron .dps-lowered { transform: rotate(90deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .dsh-plugin-search .dps-chevron svg { transition: transform .16s ease; }
+}
+/* Universe lays out what a row unfolds. It counts from the edge of the card. */
+.dsh-plugin-search .dps-inside { margin-inline: -8px; }
 .dsh-plugin-search .dps-heading [data-tone] { flex: none; }
 .dsh-plugin-search .dps-heading [data-tone="outline"] { color: var(--dsw-alias-label-secondary); }
 .dsh-plugin-search .dps-heading [data-tone="warning"] {

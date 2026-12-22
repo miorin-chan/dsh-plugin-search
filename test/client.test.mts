@@ -243,6 +243,33 @@ test('catalog keywords augment native packages and group unique results in keybo
   }
 })
 
+test('a package unfolds beneath its result where Universe can show it, and its components still open the details', async t => {
+  const other = { ...pkg, name: 'external', description: '工作流', rows: [{ rowId: 'one', moduleName: 'one', meta: { title: { zh: '工作流组件' } } }] }
+  const page = setup(t, () => success(pkg, other))
+  const toggled = [], open = new Set([other.name])
+  const unfold = name => name === pkg.name ? undefined : {
+    expanded: open.has(name), toggle: () => toggled.push(name), body: createElement('section', { id: `body-${name}` }),
+  }
+  await page.embed(catalog)
+  await page.ask({ query: '工作流', unfold })
+  const row = name => page.results().find(item => item['data-plugin-search-result'] === name)
+  assert.deepEqual([pkg.name, 'new-plugin', other.name].map(name => row(name)['aria-expanded']), [undefined, undefined, true])
+  assert.equal(page.find('dps-inside').length, 1, 'neither a package without settings here nor a missing one')
+  assert.equal(page.find('dps-inside')[0].findAllByProps({ id: `body-${other.name}` }).length, 1)
+  await act(async () => row(other.name).onClick())
+  await act(async () => page.find('dps-member')[0].findByType('button').props.onClick())
+  assert.deepEqual([toggled.splice(0), page.opened.splice(0)], [[other.name], [['native', other.name]]])
+
+  await page.ask({ lead: 'others' })
+  await page.press('Enter')
+  assert.deepEqual([toggled.splice(0), page.opened], [[other.name], []])
+  await page.ask({ lead: 'series' })
+  await page.press('Enter')
+  assert.deepEqual([toggled, page.opened.splice(0)], [[], [['native', pkg.name]]], 'the details stand in')
+  await page.ask({ query: '', state: 'hidden' })
+  assert.equal(page.find('dps-inside').length, 0)
+})
+
 test('repeated catalog entries still produce unique results', async t => {
   const page = setup(t)
   await page.embed([...catalog, ...catalog])

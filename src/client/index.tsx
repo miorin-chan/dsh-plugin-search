@@ -12,7 +12,7 @@ import { Button, IconCloseFillRegular, IconSearchOutlineRegular, Input } from '@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { LABELS } from './labels.js'
 import { usePluginSwitches } from './plugin-switches.js'
-import { ResultRow } from './results.js'
+import { ResultRow, type Unfolding } from './results.js'
 import { useReasonLabel } from './search-evidence.js'
 import { builtInItems, createSearch, FILTERS, type CatalogEntry, type Result, type SearchFilter } from '../lib/client/search.js'
 import { CSS } from './styles.js'
@@ -41,6 +41,8 @@ interface EngineProps extends SearchProps {
   field: RefObject<HTMLInputElement | null>
   clear: () => void
   catalog: readonly CatalogEntry[]
+  /** What a package unfolds beneath its row. Without it, or for a package that has nothing here, the row opens the native details. */
+  unfold?: (name: string) => Unfolding | undefined
   openDiscovery: (name: string) => void
   /** The end of a row for a catalog entry that is not installed. */
   offer: (name: string) => ReactNode
@@ -161,6 +163,8 @@ export function apply(ctx: Context): void {
     const hidden = filter === 'hidden'
     const canOpenFirst = !hidden && filtering && count > 0
 
+    const unfold = ({ target }: Result) => target.kind === 'bundle' ? embedded?.unfold?.(target.bundle.name)
+      : target.kind === 'catalog' && target.state !== 'notInstalled' ? embedded?.unfold?.(target.catalog.name) : undefined
     function open({ target }: Result) {
       if (target.kind === 'item') ctx.pluginNavigation.openItem(target.item.id)
       else if (target.catalog && target.state === 'notInstalled') embedded?.openDiscovery(target.catalog.name)
@@ -176,7 +180,9 @@ export function apply(ctx: Context): void {
         clear()
       } else if (event.key === 'Enter' && position === -1 && canOpenFirst) {
         event.preventDefault()
-        open(first)
+        const unfolding = unfold(first)
+        if (unfolding) unfolding.toggle()
+        else open(first)
       } else if (!hidden && count && (event.key === 'ArrowDown' || (event.key === 'ArrowUp' && position >= 0))) {
         const next = position + (event.key === 'ArrowDown' ? 1 : -1)
         const button = list.current?.querySelectorAll<HTMLButtonElement>('[data-plugin-search-result]')[next]
@@ -218,7 +224,7 @@ export function apply(ctx: Context): void {
                 : target.kind === 'catalog' ? target.catalog.name : target.bundle.name
               return <ResultRow key={key} id={key} result={result} query={query} filter={filter} switches={switches}
                 removal={removal} offer={embedded?.offer} reasonLabel={reasonLabel} t={t} manager={manager} resolveText={text => ctx.locale.resolveText(text)}
-                onOpen={() => open(result)} onKey={event => onKey(event, group.offset + index)} />
+                unfolding={unfold(result)} onOpen={() => open(result)} onKey={event => onKey(event, group.offset + index)} />
             })}
           </ul>
         </div>)}

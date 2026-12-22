@@ -8,6 +8,7 @@
 - Filter by **Local** to list bundles installed from a local directory or archive, and tag them in every result list.
   This replaces the Plugins → Local tab of `@miorin/dsh-local-plugin-reload`.
 - Uninstall a disabled third-party bundle from its search result after confirming.
+- Unfold the settings of an installed bundle beneath its search result in Universe.
 
 ## 0.1.0 — 2026-12-19
 

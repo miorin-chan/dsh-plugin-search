@@ -1,6 +1,6 @@
 import type { LocaleRuntime, TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import {
-  Button, PluginArtworkDefault, PluginArtworkLoop,
+  Button, IconChevronRightOutlineRegular, PluginArtworkDefault, PluginArtworkLoop,
   PluginArtworkSearch, PluginArtworkSubagent, PluginArtworkTerminal, StateDot, Tag, type StateDotState,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useId, useState, type FocusEvent, type KeyboardEventHandler, type ReactNode } from 'react'
@@ -11,6 +11,9 @@ import { marked, MatchReasons, type ReasonLabel } from './search-evidence.js'
 import type { Uninstall } from './uninstall.js'
 
 const PREVIEW_COUNT = 3
+
+/** What a package row holds beneath itself. `expanded` is missing while a click means something else. */
+export interface Unfolding { expanded?: boolean; toggle: () => void; body: ReactNode }
 
 interface RowProps {
   id: string
@@ -24,6 +27,8 @@ interface RowProps {
   t: TranslateNS<'dsh-plugin-search'>
   manager: TranslateNS<'pluginManager'>
   resolveText: LocaleRuntime['resolveText']
+  /** Takes the place of `onOpen` for the package itself. Its components still open the details. */
+  unfolding?: Unfolding
   onOpen: () => void
   onKey: KeyboardEventHandler<HTMLButtonElement>
 }
@@ -40,8 +45,8 @@ function Artwork({ src, item, size }: { src?: string; item?: string; size: numbe
   return size === 15 ? <PluginArtworkSubagent size={size} /> : <PluginArtworkDefault size={size} />
 }
 
-function Summary({ title, description, hit, reasonLabel, badge, version, identifiers }: {
-  title: string; description?: string; hit: Match; reasonLabel: ReasonLabel; badge?: ReactNode; version?: string
+function Summary({ title, expanded, description, hit, reasonLabel, badge, version, identifiers }: {
+  title: string; expanded?: boolean; description?: string; hit: Match; reasonLabel: ReasonLabel; badge?: ReactNode; version?: string
   identifiers?: string[]
 }) {
   const match = describeMatch(hit, title, description, hit.sources.length ? fuzzySource : undefined)
@@ -49,6 +54,8 @@ function Summary({ title, description, hit, reasonLabel, badge, version, identif
   return <span className="dps-copy">
     <span className="dps-heading">
       <span className="dps-title">{marked(title, match.title)}</span>
+      {expanded !== undefined && <span className="dps-chevron" aria-hidden="true">
+        <IconChevronRightOutlineRegular size={12} className={expanded ? 'dps-lowered' : undefined} /></span>}
       {version && <span className="dps-version">{version}</span>}
       {badge}
     </span>
@@ -81,7 +88,7 @@ function revealCard({ currentTarget }: FocusEvent<HTMLButtonElement>) {
 }
 
 export function ResultRow(props: RowProps) {
-  const { result: { target, members, heading }, switches, removal, offer, reasonLabel, id, t, manager, resolveText, onOpen, onKey } = props
+  const { result: { target, members, heading }, switches, removal, offer, reasonLabel, id, t, manager, resolveText, unfolding, onOpen, onKey } = props
   const [expandedFor, setExpandedFor] = useState<string>()
   const selection = `${props.filter}/${props.query}`
   const expanded = expandedFor === selection
@@ -103,7 +110,8 @@ export function ResultRow(props: RowProps) {
   function content(children: ReactNode, resultId?: string) {
     if (hidden) return <div className="dps-static">{children}</div>
     return <button type="button" data-plugin-search-result={resultId} className="dps-open"
-      onFocus={resultId ? revealCard : undefined} onClick={onOpen} onKeyDown={onKey}>{children}</button>
+      aria-expanded={resultId ? unfolding?.expanded : undefined}
+      onFocus={resultId ? revealCard : undefined} onClick={resultId && unfolding ? unfolding.toggle : onOpen} onKeyDown={onKey}>{children}</button>
   }
   const bundleStatus = !hidden ? switches.bundle(pkg, title)
     : missing ? null
@@ -114,7 +122,7 @@ export function ResultRow(props: RowProps) {
     <div className="dps-parent">
       {content(<>
         <span className="dps-art" aria-hidden="true"><Artwork src={meta?.icon || catalog?.icon} item={item?.id} size={36} /></span>
-        <Summary title={title} description={description} hit={heading} reasonLabel={reasonLabel}
+        <Summary title={title} expanded={unfolding?.expanded} description={description} hit={heading} reasonLabel={reasonLabel}
           identifiers={hidden ? [id] : undefined}
           version={pkg?.version && props.query.trim() ? manager('versionTag', { version: pkg.version }) : undefined}
           badge={<>
@@ -126,6 +134,7 @@ export function ResultRow(props: RowProps) {
       {pkg && !hidden && removal.button(pkg, title, switches.busy)}
       {offered ? <span className="dps-offer">{offered}</span> : bundleStatus}
     </div>
+    {unfolding && <div className="dps-inside">{unfolding.body}</div>}
     {visible.length > 0 && <div className="dps-members" id={memberList}>
       <span className="dps-match-count">{t(memberLabel, { count: String(members.length) })}</span>
       {visible.map(member => {

@@ -8,7 +8,7 @@ Search works across translations. For example, `撤回消息` finds **Left Unsai
 Use the arrow keys to move through results, Enter to open one and Escape to clear the query.
 
 Universe groups **Modular Improvement Plan** results separately from **Other DSH plugins**.
-Select an uninstalled feature in the series to preview it or an installed bundle to open its native details.
+Select an uninstalled feature in the series to preview it or an installed bundle to unfold its settings below the row.
 Search pauses switches and uninstall actions while Universe runs maintenance.
 Choose a status under **Filter** beside the search field, and combine it with a purpose if needed.
 Clear the query and choose **All** to return to the list with your selections intact.
@@ -18,7 +18,8 @@ Installed plugins in the Universe list have the same switch as in the results.
 Use the switch beside a bundle or component to turn it on or off directly in the results.
 The status dot and text show whether a component is running, waiting for dependencies, off or in another state.
 If a bundle is off, turn it on first to manage its components.
-Click the icon, name, description or empty space in a bundle or built-in settings row to open its details.
+In standalone search, click the icon, name, description or empty space in a bundle
+or built-in settings row to open its details.
 Selecting a component opens its bundle.
 Expanding a list or using a switch keeps the results open.
 
