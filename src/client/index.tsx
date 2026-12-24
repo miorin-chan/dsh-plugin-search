@@ -20,7 +20,7 @@ import { useUninstall } from './uninstall.js'
 
 const NS = 'dsh-plugin-search'
 const PACKAGE = '@miorin/dsh-plugin-search'
-export const inject = ['locale', 'slots', 'remote', 'remote.pluginManager', 'pluginNavigation']
+export const inject = ['locale', 'slots', 'remote', 'remote:pluginManager', 'pluginNavigation']
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {

@@ -7,8 +7,8 @@ The published artifacts bundle third-party code from these packages:
 
 | Package | Version | License | Bundled in | Source |
 | --- | --- | --- | --- | --- |
-| `@deepseek-ai/dsh-official-bundles` | `0.3.0-rc.4` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/util/official-bundles> |
-| `@deepseek-ai/dsh-util-text-search` | `0.3.0-rc.4` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/util/text-search> |
+| `@deepseek-ai/dsh-official-bundles` | `0.4.0-alpha.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/util/official-bundles> |
+| `@deepseek-ai/dsh-util-text-search` | `0.4.0-alpha.1` | MIT | `client.js` | <https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/util/text-search> |
 | `fuzzysort` | `4.0.2` | MIT | `client.js` | <https://github.com/farzher/fuzzysort> |
 
 ### License Texts
