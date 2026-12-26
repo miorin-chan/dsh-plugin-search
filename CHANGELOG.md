@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 — 2026-12-26
+
+- Support the DSH 0.4.0 release line (colon separator for remote service key).
+
 ## 0.1.1 — 2026-12-22
 
 - Search in Universe or on the Plugin search detail page.
