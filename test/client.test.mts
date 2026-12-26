@@ -1,25 +1,22 @@
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
 import { test } from 'node:test'
+import {
+  assertEightLocaleParity,
+  createTestContext,
+  loadClientBundle,
+} from '@miorin/dsh-plugin-test-kit'
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 
-const load = createRequire(import.meta.url)
 const id = 'dsh-plugin-search'
-let registration
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
-globalThis.window = { __ModuleLoader__: { load(entry) { registration = entry } } }
-await import('../client.js')
-assert.equal(registration.id, '@miorin/dsh-plugin-search')
-const plugin = registration.factory(specifier => {
-  if (specifier === '@deepseek-ai/dsh-client-ui-primitives') {
-    return new Proxy({ Button: 'button', Input: 'input', Tag: 'span', Switch: 'switch', StateDot: 'dot', Toast: 'toast',
-      Modal: 'modal', Tooltip: ({ children }) => children },
-      { get: (obj, key) => obj[key] ?? 'svg' })
-  }
-  assert.ok(['react', 'react/jsx-runtime'].includes(specifier), `unexpected external module ${specifier}`)
-  return load(specifier)
+const bundle = loadClientBundle(new URL('../client.js', import.meta.url), {
+  expectedId: '@miorin/dsh-plugin-search',
+  primitives: new Proxy({ Button: 'button', Input: 'input', Tag: 'span', Switch: 'switch', StateDot: 'dot', Toast: 'toast',
+    Modal: 'modal', Tooltip: ({ children }) => children },
+    { get: (obj, key) => obj[key] ?? 'svg' }),
 })
+const plugin = bundle.plugin
 
 const pkg = { name: 'plugin-tools', installed: true, enabled: true, rows: [
   { rowId: 'restore-local', moduleName: 'local-reload', meta: { title: { zh: '重装本地插件', en: 'Local reload' } } },
@@ -28,56 +25,50 @@ const success = (...value) => ({ ok: true, value })
 
 function setup(t, read = () => success(pkg), readRows = async () => success(), writes = {}) {
   const listeners = new Map()
-  const disposers = []
   const opened = []
-  let detail, labels, tree, Engine
+  let tree
   let reads = 0
-  function subscribe(key, fn) {
+  function subscribeRemote(key, fn) {
     assert.ok(!listeners.has(key))
     listeners.set(key, fn)
     return () => listeners.delete(key)
   }
-  const ctx = {
-    effect(fn) { disposers.push(fn()) }, on: subscribe,
-    provide(name, service) {
-      assert.equal(name, 'atlasPluginSearch')
-      assert.deepEqual(Object.keys(service), ['Engine'])
-      Engine = service.Engine
-      disposers.push(() => { Engine = undefined })
+  const ctx = createTestContext({
+    activeLocale: 'zh',
+    services: {
+      remote: { $on: subscribeRemote, pluginManager: { listBundles: () => read(++reads), listPlugins: readRows, ...writes } },
+      pluginNavigation: { openItem(itemId) { opened.push(['item', itemId]) }, openBundle(name) { opened.push(['bundle', name]) } },
     },
-    remote: { $on: subscribe, pluginManager: { listBundles: () => read(++reads), listPlugins: readRows, ...writes } },
-    pluginNavigation: { openItem(id) { opened.push(['item', id]) }, openBundle(name) { opened.push(['bundle', name]) } },
-    slots: {
-      subscribe, getVersion: () => 0,
-      entries: () => [{ options: { id: 'shell', label: () => '运行命令' } }],
-      inject(slot, fn) { assert.equal(slot, 'plugins.detail.section'); return fn() },
-      register(options, component) {
-        assert.deepEqual(options, { name: 'plugins.detail.section', id: registration.id })
-        detail = component
-        return () => { detail = undefined }
-      },
-    },
-    locale: {
-      subscribe: fn => subscribe('locale', fn), getSnapshot: () => ({ revision: 0, active: 'zh' }),
-      resolveText: text => text.zh ?? text,
-      register(namespace, value) { assert.equal(namespace, id); labels = value; return () => { labels = undefined } },
-      bind: ns => (key, params) => ns === id ? labels.zh[key].replace('{count}', params?.count)
-        : [key, params?.name, params?.reason].filter(Boolean).join(' '),
-    },
+  })
+  const originalBind = ctx.locale.bind
+  ctx.locale.bind = ns => ns === id
+    ? originalBind(ns)
+    : (key, params) => [key, params?.name, params?.reason].filter(Boolean).join(' ')
+  const originalProvide = ctx.provide
+  ctx.provide = (name, service) => {
+    assert.equal(name, 'atlasPluginSearch')
+    assert.deepEqual(Object.keys(service), ['Engine'])
+    originalProvide(name, service)
+    ctx.effect(() => () => ctx.removeService(name))
   }
+  ctx.slots.register({ name: 'plugins.item', id: 'shell', label: () => '运行命令' }, () => null)
   plugin.apply(ctx)
+  const detailEntry = ctx.slots.require('plugins.detail.section')
+  assert.deepEqual(detailEntry.options, { name: 'plugins.detail.section', id: bundle.id })
+  const detail = detailEntry.component
+  const Engine = ctx.get('atlasPluginSearch')?.Engine
   assert.equal(typeof detail, 'function')
   assert.equal(typeof Engine, 'function')
-  assert.equal(Object.keys(labels).length, 8)
+  const labels = ctx.locale.getNamespace(id)
+  assertEightLocaleParity(labels)
   for (const locale of Object.values(labels)) {
-    assert.deepEqual(Object.keys(locale).sort(), Object.keys(labels.en).sort())
     for (const key of ['local', 'noLocalResults', 'uninstallChanged', 'hidden', 'hiddenHint', 'noHiddenResults', 'bundleMembers']) assert.ok(locale[key].trim())
   }
   assert.equal(reads, 0)
   const render = async (allowed = true, rowsAllowed = allowed, bundleWrite = allowed, rowWrite = rowsAllowed, remove = allowed, embed) => act(async () => {
     const view = createElement(embed ? Engine : detail, {
       ...(embed ? { ...embed, openPackage: name => opened.push(['native', name]), openDiscovery: name => opened.push(['discovery', name]) }
-        : { subject: { kind: 'bundle', pkg: { name: registration.id } } }),
+        : { subject: { kind: 'bundle', pkg: { name: bundle.id } } }),
       useRemoteAccess: endpoint => ({
         'pluginManager/listBundles': allowed, 'pluginManager/listPlugins': rowsAllowed,
         'pluginManager/setBundleEnabled': bundleWrite, 'pluginManager/setPluginEnabled': rowWrite,
@@ -103,13 +94,17 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
   t.after(async () => {
     await unmount()
     assert.equal(listeners.size, 0)
-    for (const dispose of disposers.reverse()) dispose()
-    assert.equal(detail, undefined)
-    assert.equal(Engine, undefined)
-    assert.equal(labels, undefined)
+    await ctx.dispose()
+    assert.equal(ctx.slots.entries('plugins.detail.section').length, 0)
+    assert.equal(ctx.get('atlasPluginSearch'), undefined)
+    assert.equal(ctx.locale.getNamespace(id), undefined)
+    ctx.assertClean()
   })
   const page = {
-    render, unmount, input, opened, listeners, detail, reads: () => reads,
+    render, unmount, input, opened, listeners, detail,
+    emit: event => ctx.emit(event),
+    eventListenerCount: () => ctx.eventListenerCount,
+    reads: () => reads,
     async embed(catalog, busy = false, allowed = true) {
       asked ??= { query: '', lead: 'series' }
       page.ask = async patch => { Object.assign(asked, patch); await host(catalog, busy, allowed); await host(catalog, busy, allowed) }
@@ -150,7 +145,7 @@ const found = page => page.results().map(row => row['data-plugin-search-result']
 
 test('only the search bundle detail hosts standalone search, and it remembers its own question', async t => {
   const page = setup(t)
-  for (const subject of [{ kind: 'row', pkg: { name: registration.id } }, { kind: 'item' }, { kind: 'bundle', pkg }]) {
+  for (const subject of [{ kind: 'row', pkg: { name: bundle.id } }, { kind: 'item' }, { kind: 'bundle', pkg }]) {
     assert.equal(page.detail({ subject }), null)
   }
   await page.render()
@@ -361,6 +356,7 @@ test('search stays local, opens native pages, preserves a query and ignores IME 
   assert.equal(page.reads(), 1)
   await page.unmount()
   assert.equal(page.listeners.size, 0)
+  assert.equal(page.eventListenerCount(), 0)
   await page.render()
   assert.equal(page.input().value, '重装')
   await page.type('absent-entry')
@@ -552,7 +548,7 @@ test('independent endpoint permissions, Host locks and missing files prevent wri
   bundle = { ...managed, readOnlyReason: 'management-required' }
   entry = { ...entry, readOnlyReason: 'unaddressable' }
   await page.render()
-  await act(async () => page.listeners.get('connection/reset')())
+  await act(async () => page.emit('connection/reset'))
   assert.deepEqual(page.switches().map(toggle => toggle.title), ['reasonManagementRequired', 'reasonUnaddressable'])
   for (const toggle of page.switches()) { assert.ok(toggle.disabled); toggle.onChange(false) }
   bundle = { ...managed, error: { code: 'unsupported-platform' }, enabled: false }
@@ -752,7 +748,7 @@ test('an old list never overwrites newer results after reconnection', async t =>
   const page = setup(t, i => i === 2 ? pending.promise : i === 3 ? success() : success(pkg))
   await page.render()
   await act(async () => { void page.listeners.get('plugin-manager/changed')() })
-  await act(async () => page.listeners.get('connection/reset')())
+  await act(async () => page.emit('connection/reset'))
   await act(async () => pending.resolve(success(pkg)))
   assert.equal(page.reads(), 3)
   assert.deepEqual(page.results().map(row => row['data-plugin-search-result']), ['item:shell'])
