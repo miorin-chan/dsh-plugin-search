@@ -14,6 +14,8 @@ const PREVIEW_COUNT = 3
 
 /** What a package row holds beneath itself. `expanded` is missing while a click means something else. */
 export interface Unfolding { expanded?: boolean; toggle: () => void; body: ReactNode }
+/** Universe decides which packages need a notice, including those outside its catalog. */
+export type WorkflowBadge = (name: string, title: string) => ReactNode
 
 interface RowProps {
   id: string
@@ -23,6 +25,7 @@ interface RowProps {
   switches: PluginSwitches
   removal: Uninstall
   offer?: (name: string) => ReactNode
+  workflowBadge?: WorkflowBadge
   reasonLabel: ReasonLabel
   t: TranslateNS<'dsh-plugin-search'>
   manager: TranslateNS<'pluginManager'>
@@ -98,6 +101,7 @@ export function ResultRow(props: RowProps) {
   const catalog = target.kind !== 'item' ? target.catalog : undefined
   const item = target.kind === 'item' ? target.item : undefined
   const title = item?.label || (pkg?.meta?.title && resolveText(pkg.meta.title).trim()) || catalog?.title || id
+  const workflow = !item && !hidden && props.workflowBadge?.(id, title)
   const meta = item?.meta ?? pkg?.meta
   const description = (meta?.description && resolveText(meta.description)) || (item ? manager('basicTitle') : pkg?.description || catalog?.description)
   const visible = expanded ? members : members.slice(0, PREVIEW_COUNT)
@@ -131,6 +135,7 @@ export function ResultRow(props: RowProps) {
             {absent && !offered && <Tag>{t('notInstalled')}</Tag>}
           </>} />
       </>, id)}
+      {workflow && <span className="dps-workflow">{workflow}</span>}
       {pkg && !hidden && removal.button(pkg, title, switches.busy)}
       {offered ? <span className="dps-offer">{offered}</span> : bundleStatus}
     </div>

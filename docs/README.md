@@ -15,6 +15,9 @@
 万物传入关键词 `query`、状态 `state`、用途 `topic`、靠前的分组 `lead`、系列目录 `catalog`、
 维护状态 `busy`，以及原生 `useRemoteAccess`、`openPackage` 和预览入口 `openDiscovery`。
 `offer` 返回未安装成员的行尾操作，结果列表原样显示。
+万物可通过 `workflowBadge(name, title)` 为系列及其他插件提供工作方式提醒。
+结果行传入完整包名和显示标题，把返回的按钮放在整行入口和行尾操作之间。
+内置设置和隐藏包不调用这个接口。
 `unfold(name)` 返回已安装包的展开状态、切换函数和展开内容，结果行把内容放在包与匹配成员之间。
 万物没有提供它，或对某个包返回 `undefined` 时，该行仍用 `openPackage` 进入原生详情。
 成员始终用 `openPackage`。

@@ -126,6 +126,9 @@ ${UNINSTALL_CSS}
 .dsh-plugin-search[data-mode=universe] .dps-parent .dps-copy { gap: 2px; }
 .dsh-plugin-search[data-mode=universe] .dps-parent .dps-description { color: var(--dsw-alias-label-tertiary); -webkit-line-clamp: 1; }
 .dsh-plugin-search[data-mode=universe] .dps-offer { position: relative; z-index: 1; flex: none; }
+.dsh-plugin-search[data-mode=universe] .dps-workflow { position: relative; z-index: 1; flex: none; display: inline-flex; }
+.dsh-plugin-search[data-mode=universe] .dps-parent:has(> .dps-workflow) { flex-wrap: wrap; gap: 4px 8px; }
+.dsh-plugin-search[data-mode=universe] .dps-parent:has(> .dps-workflow) > .dps-open { flex-basis: 136px; }
 .dsh-plugin-search[data-mode=universe] .dps-members { margin-inline-start: 19px; }
 @media (max-width: 520px) {
   .dsh-plugin-search .dps-members { margin-inline: 8px 0; padding-inline-start: 12px; }

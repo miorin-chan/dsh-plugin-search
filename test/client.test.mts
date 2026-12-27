@@ -238,6 +238,27 @@ test('catalog keywords augment native packages and group unique results in keybo
   }
 })
 
+test('Universe can flag both catalog and other packages independently of the row and its actions', async t => {
+  const other = { ...pkg, name: '@miorin/dsh-file-based-context-continuation', meta: { title: { zh: '工作流记录' } } }
+  const page = setup(t, () => success(pkg, other, { ...pkg, name: '@deepseek-ai/dsh-base' }))
+  await page.embed(catalog)
+  const workflowBadge = (name, title) => name === pkg.name ? null : createElement('button', { title }, name)
+  await page.ask({ query: '工作流', workflowBadge })
+  const badges = page.find('dps-workflow')
+  assert.deepEqual(badges.map(badge => {
+    const button = badge.findByType('button')
+    assert.equal(badge.parent.props.className, 'dps-parent')
+    assert.ok(badge.parent.children[1] === badge, 'after the open button and before install or switch')
+    return [button.children[0], button.props.title]
+  }), [['new-plugin', '新功能'], [other.name, '工作流记录']])
+  await page.ask({ query: '运行命令' })
+  assert.deepEqual(found(page), ['item:shell'])
+  assert.equal(page.find('dps-workflow').length, 0)
+  await page.ask({ query: '', state: 'hidden' })
+  assert.ok(page.find('dps-static').length > 0)
+  assert.equal(page.find('dps-workflow').length, 0)
+})
+
 test('a package unfolds beneath its result where Universe can show it, and its components still open the details', async t => {
   const other = { ...pkg, name: 'external', description: '工作流', rows: [{ rowId: 'one', moduleName: 'one', meta: { title: { zh: '工作流组件' } } }] }
   const page = setup(t, () => success(pkg, other))
