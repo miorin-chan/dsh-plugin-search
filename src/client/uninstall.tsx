@@ -2,7 +2,7 @@ import type { BundleInfo, ClientRemote } from '@deepseek-ai/dsh-api-remotes/clie
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import { Button, IconTrashOutlineRegular, Modal, StateDot, Toast, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { changeNotice } from './plugin-switches.js'
+import { changeNotice } from '@miorin/dsh-plugin-manager-ui/plugin-switches'
 
 type Manager = Pick<ClientRemote['pluginManager'], 'listBundles' | 'removeBundle'>
 type Translate = TranslateNS<'pluginManager'>

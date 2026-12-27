@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { HIDDEN_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { builtInItems, createSearch, fuzzySource, listedBundles } from '../lib/client/search.js'
-import { describeMatch } from '../lib/search-match.js'
+import { describeMatch } from '@miorin/dsh-plugin-manager-ui/search-match'
 
 const atlas = {
   name: '@company/toolkit', installed: true, enabled: false,

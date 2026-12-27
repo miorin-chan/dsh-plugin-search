@@ -1,5 +1,5 @@
-import { PLUGIN_SWITCH_CSS } from './plugin-switches.js'
-import { SEARCH_FILTER_CSS } from './search-filters.js'
+import { PLUGIN_SWITCH_CSS } from '@miorin/dsh-plugin-manager-ui/plugin-switches'
+import { SEARCH_FILTER_CSS } from '@miorin/dsh-plugin-manager-ui/search-filters'
 import { UNINSTALL_CSS } from './uninstall.js'
 
 export const CSS = `

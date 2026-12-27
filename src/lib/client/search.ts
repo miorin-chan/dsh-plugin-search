@@ -4,8 +4,8 @@ import type { OfficialItem } from '@deepseek-ai/dsh-client-ui-plugin-manager/cli
 // dsh-official-bundles/src/plugin-manager.ts and dsh-util-text-search/src/index.ts.
 import { DESKTOP_ONLY_BUNDLES, HIDDEN_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { TextSearchIndex, type SearchKeys } from '@deepseek-ai/dsh-util-text-search'
-import { aliasesFor, canSplit, combine, fields, matchParts, searchTerms, type Match, type Source } from '../search-match.js'
-import { memberState, SEARCH_FILTERS, type SearchState } from '../search-state.js'
+import { aliasesFor, canSplit, combine, fields, matchParts, searchTerms, type Match, type Source } from '@miorin/dsh-plugin-manager-ui/search-match'
+import { memberState, SEARCH_FILTERS, type SearchState } from '@miorin/dsh-plugin-manager-ui/search-state'
 
 // Local narrows by installation source. Hidden is a separate inventory view. Neither depends on activation.
 export const FILTERS = [...SEARCH_FILTERS, 'local', 'hidden'] as const

@@ -5,9 +5,9 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useId, useState, type FocusEvent, type KeyboardEventHandler, type ReactNode } from 'react'
 import { fuzzySource, isLocal, type Result, type SearchFilter } from '../lib/client/search.js'
-import { describeMatch, type Match } from '../lib/search-match.js'
-import type { PluginSwitches } from './plugin-switches.js'
-import { marked, MatchReasons, type ReasonLabel } from './search-evidence.js'
+import { describeMatch, type Match } from '@miorin/dsh-plugin-manager-ui/search-match'
+import type { PluginSwitches } from '@miorin/dsh-plugin-manager-ui/plugin-switches'
+import { marked, MatchReasons, type ReasonLabel } from '@miorin/dsh-plugin-manager-ui/search-evidence'
 import type { Uninstall } from './uninstall.js'
 
 const PREVIEW_COUNT = 3
