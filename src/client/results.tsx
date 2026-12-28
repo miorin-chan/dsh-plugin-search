@@ -25,6 +25,7 @@ interface RowProps {
   switches: PluginSwitches
   removal: Uninstall
   offer?: (name: string) => ReactNode
+  packageTag?: (name: string) => ReactNode
   workflowBadge?: WorkflowBadge
   reasonLabel: ReasonLabel
   t: TranslateNS<'dsh-plugin-search'>
@@ -48,12 +49,14 @@ function Artwork({ src, item, size }: { src?: string; item?: string; size: numbe
   return size === 15 ? <PluginArtworkSubagent size={size} /> : <PluginArtworkDefault size={size} />
 }
 
-function Summary({ title, expanded, description, hit, reasonLabel, badge, version, identifiers }: {
+function Summary({ title, expanded, description, hit, reasonLabel, badge, version, identifiers, tagLabels }: {
   title: string; expanded?: boolean; description?: string; hit: Match; reasonLabel: ReasonLabel; badge?: ReactNode; version?: string
   identifiers?: string[]
+  tagLabels?: readonly string[]
 }) {
   const match = describeMatch(hit, title, description, hit.sources.length ? fuzzySource : undefined)
-  const ids = identifiers?.filter(id => id !== title && !match.reasons.some(reason => reason.text === id))
+  const reasons = tagLabels ? match.reasons.filter(r => r.kind !== 'alias' || !tagLabels.includes(r.text)) : match.reasons
+  const ids = identifiers?.filter(id => id !== title && !reasons.some(reason => reason.text === id))
   return <span className="dps-copy">
     <span className="dps-heading">
       <span className="dps-title">{marked(title, match.title)}</span>
@@ -64,7 +67,7 @@ function Summary({ title, expanded, description, hit, reasonLabel, badge, versio
     </span>
     {description && <span className="dps-description">{marked(description, match.description)}</span>}
     {ids?.length ? <span className="dps-identifier">{ids.join(' · ')}</span> : null}
-    <MatchReasons reasons={match.reasons} label={reasonLabel} />
+    <MatchReasons reasons={reasons} label={reasonLabel} />
   </span>
 }
 
@@ -101,6 +104,7 @@ export function ResultRow(props: RowProps) {
   const catalog = target.kind !== 'item' ? target.catalog : undefined
   const item = target.kind === 'item' ? target.item : undefined
   const title = item?.label || (pkg?.meta?.title && resolveText(pkg.meta.title).trim()) || catalog?.title || id
+  const tag = !item && !hidden && props.packageTag?.(id)
   const workflow = !item && !hidden && props.workflowBadge?.(id, title)
   const meta = item?.meta ?? pkg?.meta
   const description = (meta?.description && resolveText(meta.description)) || (item ? manager('basicTitle') : pkg?.description || catalog?.description)
@@ -128,8 +132,10 @@ export function ResultRow(props: RowProps) {
         <span className="dps-art" aria-hidden="true"><Artwork src={meta?.icon || catalog?.icon} item={item?.id} size={36} /></span>
         <Summary title={title} expanded={unfolding?.expanded} description={description} hit={heading} reasonLabel={reasonLabel}
           identifiers={hidden ? [id] : undefined}
+          tagLabels={tag ? catalog?.tagLabels : undefined}
           version={pkg?.version && props.query.trim() ? manager('versionTag', { version: pkg.version }) : undefined}
           badge={<>
+            {tag}
             {pkg && !hidden && isLocal(pkg) && <Tag tone="info">{t('local')}</Tag>}
             {missing && pkg.installed && <Tag>{manager('statusMissingFiles')}</Tag>}
             {absent && !offered && <Tag>{t('notInstalled')}</Tag>}

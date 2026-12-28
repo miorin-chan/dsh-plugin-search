@@ -73,7 +73,7 @@ ${UNINSTALL_CSS}
 }
 /* Universe lays out what a row unfolds. It counts from the edge of the card. */
 .dsh-plugin-search .dps-inside { margin-inline: -8px; }
-.dsh-plugin-search .dps-heading [data-tone] { flex: none; }
+.dsh-plugin-search .dps-heading [data-tone] { flex: none; box-sizing: border-box; max-width: 100%; }
 .dsh-plugin-search .dps-heading [data-tone="outline"] { color: var(--dsw-alias-label-secondary); }
 .dsh-plugin-search .dps-heading [data-tone="warning"] {
   color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 46%, var(--dsw-alias-label-primary));

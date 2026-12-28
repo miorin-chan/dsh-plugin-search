@@ -46,6 +46,7 @@ interface EngineProps extends SearchProps {
   openDiscovery: (name: string) => void
   /** The end of a row for a catalog entry that is not installed. */
   offer: (name: string) => ReactNode
+  packageTag?: (name: string) => ReactNode
   workflowBadge?: WorkflowBadge
   busy: boolean
   children: (answer: Answer) => ReactNode
@@ -224,7 +225,7 @@ export function apply(ctx: Context): void {
               const key = target.kind === 'item' ? `item:${target.item.id}`
                 : target.kind === 'catalog' ? target.catalog.name : target.bundle.name
               return <ResultRow key={key} id={key} result={result} query={query} filter={filter} switches={switches}
-                workflowBadge={embedded?.workflowBadge}
+                packageTag={embedded?.packageTag} workflowBadge={embedded?.workflowBadge}
                 removal={removal} offer={embedded?.offer} reasonLabel={reasonLabel} t={t} manager={manager} resolveText={text => ctx.locale.resolveText(text)}
                 unfolding={unfold(result)} onOpen={() => open(result)} onKey={event => onKey(event, group.offset + index)} />
             })}

@@ -16,6 +16,8 @@ export interface CatalogEntry {
   readonly title: string
   readonly description: string
   readonly keywords: readonly string[]
+  /** Translations of the tag displayed beside the package title. */
+  readonly tagLabels?: readonly string[]
   /** The localized purpose Universe groups its series by. */
   readonly category?: string
   readonly icon?: string
@@ -153,7 +155,8 @@ function buildIndex(
   const remaining = new Map(catalog.map(entry => [entry.name, entry]))
   function catalogFields(entry: CatalogEntry | undefined) {
     return entry ? [...fields('title', entry.title), ...fields('description', entry.description),
-      ...entry.keywords.flatMap(keyword => fields('alias', keyword))] : []
+      ...entry.keywords.flatMap(keyword => fields('alias', keyword)),
+      ...(entry.tagLabels ?? []).flatMap(label => fields('alias', label))] : []
   }
   for (const bundle of bundles) {
     const entry = remaining.get(bundle.name)

@@ -243,7 +243,12 @@ test('Universe can flag both catalog and other packages independently of the row
   const page = setup(t, () => success(pkg, other, { ...pkg, name: '@deepseek-ai/dsh-base' }))
   await page.embed(catalog)
   const workflowBadge = (name, title) => name === pkg.name ? null : createElement('button', { title }, name)
-  await page.ask({ query: '工作流', workflowBadge })
+  const packageTag = name => name === other.name ? null : createElement('span', { className: 'status-tag' }, name)
+  await page.ask({ query: '工作流', workflowBadge, packageTag })
+  assert.deepEqual(page.find('status-tag').map(tag => {
+    assert.equal(tag.parent.props.className, 'dps-heading')
+    return tag.children[0]
+  }), [pkg.name, 'new-plugin'])
   const badges = page.find('dps-workflow')
   assert.deepEqual(badges.map(badge => {
     const button = badge.findByType('button')
@@ -254,9 +259,24 @@ test('Universe can flag both catalog and other packages independently of the row
   await page.ask({ query: '运行命令' })
   assert.deepEqual(found(page), ['item:shell'])
   assert.equal(page.find('dps-workflow').length, 0)
+  assert.equal(page.find('status-tag').length, 0)
   await page.ask({ query: '', state: 'hidden' })
   assert.ok(page.find('dps-static').length > 0)
   assert.equal(page.find('dps-workflow').length, 0)
+  assert.equal(page.find('status-tag').length, 0)
+})
+
+test('matching a visible package tag in any language leaves only actual aliases as evidence', async t => {
+  const page = setup(t, () => success())
+  await page.embed([{ ...catalog[1], tagLabels: ['实验性', 'Experimental'] }])
+  const packageTag = () => createElement('span', { className: 'status-tag' }, '实验性')
+  await page.ask({ query: '实验性', packageTag })
+  assert.deepEqual(found(page), ['new-plugin'])
+  assert.equal(page.find('status-tag').length, 1)
+  assert.equal(page.find('dsh-search-reason').length, 0)
+  await page.ask({ query: 'Experimental 跨窗口' })
+  assert.deepEqual(found(page), ['new-plugin'])
+  assert.deepEqual(page.find('dsh-search-reason').map(note => note.findByType('mark').children.join('')), ['跨窗口'])
 })
 
 test('a package unfolds beneath its result where Universe can show it, and its components still open the details', async t => {
