@@ -15,7 +15,7 @@
 万物传入关键词 `query`、状态 `state`、用途 `topic`、靠前的分组 `lead`、系列目录 `catalog`、
 维护状态 `busy`，以及原生 `useRemoteAccess`、`openPackage` 和预览入口 `openDiscovery`。
 `offer` 返回未安装成员的行尾操作，结果列表原样显示。
-万物可通过 `packageTag(name)` 在包标题旁显示「实验性」等只读标签。
+万物可通过 `packageTag(name)` 在包标题旁显示平台图标、「实验性」等只读标记。
 目录中的 `tagLabels` 提供标签的各语译名。用任一译名搜索时，已显示的标签不会再列为别称。
 `workflowBadge(name, title)` 返回的「须知」按钮放在整行入口和行尾操作之间。
 这两个接口都按完整包名匹配，内置设置、包内成员和隐藏包不调用它们。
