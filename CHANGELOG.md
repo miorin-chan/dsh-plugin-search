@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3 — 2026-12-28
+
+- Show workflow notices and platform icons in Atlas Universe search results.
+- Search by translated package tags and show each matching tag once beside the title.
+
 ## 0.1.2 — 2026-12-26
 
 - Support the DSH 0.4.0 release line (colon separator for remote service key).
