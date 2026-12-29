@@ -51,8 +51,8 @@ importers:
         specifier: 0.4.0-rc.1
         version: 0.4.0-rc.1(@deepseek-ai/cordis@4.3.0)
       '@miorin/dsh-plugin-manager-ui':
-        specifier: 0.1.0
-        version: 0.1.0(react@19.3.1)
+        specifier: 0.1.2
+        version: 0.1.2(react@19.3.1)
       '@miorin/dsh-plugin-test-kit':
         specifier: 0.1.1
         version: 0.1.1(react@19.3.1)
@@ -557,8 +557,8 @@ packages:
     resolution: {integrity: sha512-1qH3WeISXHFS8P3QI0lntHlMrlfTh1OarxlRbPNDEkSCqoyXC3apBE7MDyRKOL8HpuW48aQtff30wvEFww/4ww==}
     engines: {node: ^12.0.0 || ^14.0.0 || >=16.0.0}
 
-  '@miorin/dsh-plugin-manager-ui@0.1.0':
-    resolution: {integrity: sha512-aHUeOzOm21jfOE3TsJxfjpiEp1Q5kaFKnJOBa0bkbpCrfcnWFip61YD/YAUYn/JxzCEhVGMUmmnj7NFADQ037Q==}
+  '@miorin/dsh-plugin-manager-ui@0.1.2':
+    resolution: {integrity: sha512-qUJTszFf80XW+Ve3yEl9mi/VGry7UIwU9C77ytKpyIMpGjWp1ad+ka/6R6AdlyPDMrPD9nBXuPnpX22PZSoVOg==}
     engines: {node: ^22.18.0 || >=24.11.0}
     peerDependencies:
       react: ^18.3.0 || ^19.0.0
@@ -1248,7 +1248,7 @@ snapshots:
 
   '@eslint-community/regexpp@4.12.4': {}
 
-  '@miorin/dsh-plugin-manager-ui@0.1.0(react@19.3.1)':
+  '@miorin/dsh-plugin-manager-ui@0.1.2(react@19.3.1)':
     dependencies:
       react: 19.3.1
 

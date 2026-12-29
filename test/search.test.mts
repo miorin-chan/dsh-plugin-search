@@ -273,3 +273,36 @@ test('a package-only hidden hit lets the reader inspect its contents without wid
   assert.deepEqual(inspect('deepseek'), ['remote-config'])
   assert.deepEqual(inspect('desktop-host', 'enabled'), [])
 })
+
+test('retired activity collector names match activity hub in catalog mode and its subplugin rows when installed', () => {
+  const catalogEntry = {
+    name: '@miorin/dsh-activity-hub',
+    title: '侧栏中控台',
+    description: 'Unify activity sources in the sidebar.',
+    keywords: [],
+    installed: false,
+  }
+  const catalogFind = allResults([], [], 'zh', [], [catalogEntry])
+  for (const query of ['dsh-approval-inbox', '提问收件箱', '后台进程']) {
+    const hits = catalogFind(query)
+    assert.equal(hits.length, 1, query)
+    assert.equal(hits[0].target.kind, 'catalog', query)
+    assert.equal(hits[0].target.catalog.name, '@miorin/dsh-activity-hub', query)
+  }
+  const hubBundle = {
+    name: '@miorin/dsh-activity-hub',
+    installed: true,
+    enabled: true,
+    meta: { title: { zh: '侧栏中控台', en: 'Activity hub' } },
+    rows: [
+      { rowId: 'root', moduleName: '@miorin/dsh-activity-hub' },
+      { rowId: 'background-jobs', moduleName: '@miorin/dsh-activity-hub/background-jobs', meta: { title: { zh: '后台任务' } } },
+      { rowId: 'approval', moduleName: '@miorin/dsh-activity-hub/approval', meta: { title: { zh: '工具审批' } } },
+      { rowId: 'question', moduleName: '@miorin/dsh-activity-hub/question', meta: { title: { zh: '提问与计划' } } },
+    ],
+  }
+  const installedFind = allResults([hubBundle], [], 'zh')
+  assert.deepEqual(installedFind('dsh-approval-inbox')[0].members.map(m => m.rowId), ['approval'])
+  assert.deepEqual(installedFind('提问收件箱')[0].members.map(m => m.rowId), ['question'])
+  assert.deepEqual(installedFind('后台进程')[0].members.map(m => m.rowId), ['background-jobs'])
+})
