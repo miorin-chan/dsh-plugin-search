@@ -29,12 +29,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-type SearchGroup = 'series' | 'official' | 'others'
-const GROUP_ORDER: Record<SearchGroup, readonly [SearchGroup, SearchGroup, SearchGroup]> = {
-  series: ['series', 'official', 'others'],
-  official: ['official', 'series', 'others'],
-  others: ['others', 'series', 'official'],
-}
+const SEARCH_GROUPS = ['series', 'official', 'others'] as const
+type SearchGroup = typeof SEARCH_GROUPS[number]
 const KNOWN_OFFICIAL: ReadonlySet<string> = new Set([...OPTIONAL_BUNDLES, ...ON_DEMAND_BUNDLES, ...CONNECTOR_BUNDLES])
 const isOfficialBundle = (bundle: Pick<BundleInfo, 'name' | 'official'>) => Boolean(bundle.official) || KNOWN_OFFICIAL.has(bundle.name)
 
@@ -46,8 +42,6 @@ interface EngineProps extends SearchProps {
   state?: string
   /** Limit the answer to catalog entries of this category. */
   topic?: string
-  /** Which group comes first. */
-  lead: SearchGroup
   field: RefObject<HTMLInputElement | null>
   clear: () => void
   catalog: readonly CatalogEntry[]
@@ -64,6 +58,8 @@ interface EngineProps extends SearchProps {
 interface Answer {
   /** Present while a query or a status applies. */
   results?: ReactNode
+  /** Jump destinations in the order they appear in the results. */
+  groups?: readonly SearchGroup[]
   /** The first status shows everything. */
   states?: readonly { id: string; label: string }[]
   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
@@ -156,7 +152,7 @@ export function apply(ctx: Context): void {
       const { bundles, plugins } = inventory
       return createSearch(bundles, builtInItems(items, bundles), ctx.locale.getSnapshot().active, plugins, embedded?.catalog)
     }, [active, canRead, inventory, version, language, embedded?.catalog])
-    const { topic, lead } = embedded ?? {}
+    const topic = embedded?.topic
     const { groups, first, count, incomplete, unknownMembers } = useMemo(() => {
       const { results, incomplete } = search?.(query, filter) ?? { results: [], incomplete: false }
       const unknownMembers = results.some(({ target, members }) =>
@@ -187,16 +183,15 @@ export function apply(ctx: Context): void {
           found[isOfficialBundle(target.bundle) ? 'official' : 'others'].push(hit)
         }
       }
-      const order = GROUP_ORDER[lead ?? 'series'] ?? GROUP_ORDER.series
       let running = 0
-      const groups = order.map(key => {
+      const groups = SEARCH_GROUPS.filter(key => found[key].length).map(key => {
         const rows = found[key]
         const offset = running
         running += rows.length
         return { key, rows, offset }
       })
-      return { groups, first: groups.find(group => group.rows.length > 0)?.rows[0], count: running, incomplete, unknownMembers }
-    }, [search, query, filter, topic, lead, embedded])
+      return { groups, first: groups[0]?.rows[0], count: running, incomplete, unknownMembers }
+    }, [search, query, filter, topic, embedded])
     const reasonLabel = useReasonLabel(ctx.locale.getSnapshot().active, t)
     const hidden = filter === 'hidden'
     const canOpenFirst = !hidden && filtering && count > 0
@@ -243,7 +238,6 @@ export function apply(ctx: Context): void {
     const own = controls?.(event => onKey(event, -1), listId)
     // The group headings count the hits. Spell them out only when there is more to say.
     const quiet = embedded && count > 0 && !hint && !warning
-    const threeColumns = Boolean(embedded) && topic === undefined && filter !== 'hidden' && count > 0
     const results = <section className="dsh-plugin-search" data-mode={embedded ? 'universe' : 'standalone'} aria-label={t('search')}>
       {own?.field}
       <div className="dps-meta" data-quiet={quiet ? '' : undefined}>
@@ -252,13 +246,11 @@ export function apply(ctx: Context): void {
         {(inventory.status === 'error' || retryRows) && <Button size="sm" variant="outline" onClick={retry}>{manager('retry')}</Button>}
         {!embedded && canOpenFirst && <span className="dps-key">{t('enter')}</span>}
       </div>
-      <div id={listId} ref={list} className={embedded ? 'dps-groups' : undefined} data-columns={threeColumns ? '3' : undefined}>
-        {groups.map(group => (threeColumns || group.rows.length > 0) && <div key={group.key} className={embedded ? 'dps-col' : undefined}
-          data-search-group={embedded ? group.key : undefined}
-          data-empty={embedded && group.rows.length === 0 ? '' : undefined}>
+      <div id={listId} ref={list} className={embedded ? 'dps-groups' : undefined}>
+        {groups.map(group => group.rows.length > 0 && <div key={group.key} data-search-group={embedded ? group.key : undefined}>
           {embedded && <h3 className="dps-group">{t(group.key)}<span className="dps-count">{group.rows.length}</span>
-            {canOpenFirst && group.rows.length > 0 && group.offset === 0 && <span className="dps-key">{t('enter')}</span>}</h3>}
-          {group.rows.length > 0 ? <ul className="dps-list">
+            {canOpenFirst && group.offset === 0 && <span className="dps-key">{t('enter')}</span>}</h3>}
+          <ul className="dps-list">
             {group.rows.map((result, index) => {
               const { target } = result
               const key = target.kind === 'item' ? `item:${target.item.id}`
@@ -268,7 +260,7 @@ export function apply(ctx: Context): void {
                 removal={removal} offer={embedded?.offer} reasonLabel={reasonLabel} t={t} manager={manager} resolveText={text => ctx.locale.resolveText(text)}
                 unfolding={unfold(result)} onOpen={() => open(result)} onKey={event => onKey(event, group.offset + index)} />
             })}
-          </ul> : <p className="dps-col-empty">{t('noColumnMatches')}</p>}
+          </ul>
         </div>)}
       </div>
     </section>
@@ -279,7 +271,7 @@ export function apply(ctx: Context): void {
       {removal.dialog}
       {embedded ? embedded.children({
         states: FILTERS.map(id => ({ id, label: t(id) })), control, onKeyDown: event => onKey(event, -1),
-        ...filtering && { results },
+        ...filtering && { results, groups: groups.map(group => group.key) },
       }) : results}
     </>
     /** The same switch and uninstall button that a result row has. */

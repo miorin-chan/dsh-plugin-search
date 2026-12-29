@@ -8,7 +8,8 @@ Search works across translations. For example, `撤回消息` finds **Left Unsai
 Use the arrow keys to move through results, Enter to open one and Escape to clear the query.
 
 Universe groups search results into **Modular Improvement Plan**, **Official DSH plugins** and **Other plugins**.
-On a wide list, the three groups appear side by side with the current view's column first.
+Groups appear one below another.
+Click a view button beside the search field to jump to its group without changing your filters.
 Select an uninstalled feature in the series to preview it or an installed bundle to unfold its settings below the row.
 Search pauses switches and uninstall actions while Universe runs maintenance.
 Choose a status under **Filter** beside the search field, and combine it with a purpose if needed.
