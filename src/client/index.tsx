@@ -9,6 +9,7 @@ import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-plugin-manager/remote'
 import type {} from '@deepseek-ai/dsh-plugin-manager/types'
 import { Button, IconCloseFillRegular, IconSearchOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { CONNECTOR_BUNDLES, ON_DEMAND_BUNDLES, OPTIONAL_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { LABELS } from './labels.js'
 import { usePluginSwitches } from '@miorin/dsh-plugin-manager-ui/plugin-switches'
@@ -28,6 +29,15 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
+type SearchGroup = 'series' | 'official' | 'others'
+const GROUP_ORDER: Record<SearchGroup, readonly [SearchGroup, SearchGroup, SearchGroup]> = {
+  series: ['series', 'official', 'others'],
+  official: ['official', 'series', 'others'],
+  others: ['others', 'series', 'official'],
+}
+const KNOWN_OFFICIAL: ReadonlySet<string> = new Set([...OPTIONAL_BUNDLES, ...ON_DEMAND_BUNDLES, ...CONNECTOR_BUNDLES])
+const isOfficialBundle = (bundle: Pick<BundleInfo, 'name' | 'official'>) => Boolean(bundle.official) || KNOWN_OFFICIAL.has(bundle.name)
+
 type SearchProps = Pick<PropsRuntime<'plugins.tab'>, 'openPackage' | 'useRemoteAccess'>
 /** Universe owns the field, the filters and their state. The engine answers them and supplies inline switches. */
 interface EngineProps extends SearchProps {
@@ -37,7 +47,7 @@ interface EngineProps extends SearchProps {
   /** Limit the answer to catalog entries of this category. */
   topic?: string
   /** Which group comes first. */
-  lead: 'series' | 'others'
+  lead: SearchGroup
   field: RefObject<HTMLInputElement | null>
   clear: () => void
   catalog: readonly CatalogEntry[]
@@ -149,18 +159,44 @@ export function apply(ctx: Context): void {
     const { topic, lead } = embedded ?? {}
     const { groups, first, count, incomplete, unknownMembers } = useMemo(() => {
       const { results, incomplete } = search?.(query, filter) ?? { results: [], incomplete: false }
-      const found: Record<'series' | 'others', Result[]> = { series: [], others: [] }
-      for (const hit of results) {
-        const entry = hit.target.kind !== 'item' ? hit.target.catalog : undefined
-        if (topic !== undefined && entry?.category !== topic) continue
-        found[entry ? 'series' : 'others'].push(hit)
-      }
-      const order = lead === 'others' ? ['others', 'series'] as const : ['series', 'others'] as const
-      const groups = order.map((key, index) => ({ key, rows: found[key], offset: index ? found[order[0]].length : 0 }))
       const unknownMembers = results.some(({ target, members }) =>
         target.kind !== 'item' && target.state === 'enabled' && members.length > 0)
-      return { groups, first: groups[0].rows[0] ?? groups[1].rows[0], count: found.series.length + found.others.length, incomplete, unknownMembers }
-    }, [search, query, filter, topic, lead])
+      if (!embedded) {
+        return {
+          groups: [{ key: 'others' as SearchGroup, rows: results, offset: 0 }],
+          first: results[0],
+          count: results.length,
+          incomplete,
+          unknownMembers,
+        }
+      }
+      const found: Record<SearchGroup, Result[]> = { series: [], official: [], others: [] }
+      for (const hit of results) {
+        const { target } = hit
+        if (target.kind === 'catalog') {
+          if (topic !== undefined && target.catalog.category !== topic) continue
+          found.series.push(hit)
+        } else if (target.kind === 'item' || target.kind === 'hidden') {
+          if (topic !== undefined) continue
+          found.official.push(hit)
+        } else if (target.catalog) {
+          if (topic !== undefined && target.catalog.category !== topic) continue
+          found.series.push(hit)
+        } else {
+          if (topic !== undefined) continue
+          found[isOfficialBundle(target.bundle) ? 'official' : 'others'].push(hit)
+        }
+      }
+      const order = GROUP_ORDER[lead ?? 'series'] ?? GROUP_ORDER.series
+      let running = 0
+      const groups = order.map(key => {
+        const rows = found[key]
+        const offset = running
+        running += rows.length
+        return { key, rows, offset }
+      })
+      return { groups, first: groups.find(group => group.rows.length > 0)?.rows[0], count: running, incomplete, unknownMembers }
+    }, [search, query, filter, topic, lead, embedded])
     const reasonLabel = useReasonLabel(ctx.locale.getSnapshot().active, t)
     const hidden = filter === 'hidden'
     const canOpenFirst = !hidden && filtering && count > 0
@@ -180,7 +216,7 @@ export function apply(ctx: Context): void {
         event.preventDefault()
         event.stopPropagation()
         clear()
-      } else if (event.key === 'Enter' && position === -1 && canOpenFirst) {
+      } else if (event.key === 'Enter' && position === -1 && canOpenFirst && first) {
         event.preventDefault()
         const unfolding = unfold(first)
         if (unfolding) unfolding.toggle()
@@ -207,6 +243,7 @@ export function apply(ctx: Context): void {
     const own = controls?.(event => onKey(event, -1), listId)
     // The group headings count the hits. Spell them out only when there is more to say.
     const quiet = embedded && count > 0 && !hint && !warning
+    const threeColumns = Boolean(embedded) && topic === undefined && filter !== 'hidden' && count > 0
     const results = <section className="dsh-plugin-search" data-mode={embedded ? 'universe' : 'standalone'} aria-label={t('search')}>
       {own?.field}
       <div className="dps-meta" data-quiet={quiet ? '' : undefined}>
@@ -215,11 +252,13 @@ export function apply(ctx: Context): void {
         {(inventory.status === 'error' || retryRows) && <Button size="sm" variant="outline" onClick={retry}>{manager('retry')}</Button>}
         {!embedded && canOpenFirst && <span className="dps-key">{t('enter')}</span>}
       </div>
-      <div id={listId} ref={list}>
-        {groups.map(group => group.rows.length > 0 && <div key={group.key} data-search-group={embedded ? group.key : undefined}>
+      <div id={listId} ref={list} className={embedded ? 'dps-groups' : undefined} data-columns={threeColumns ? '3' : undefined}>
+        {groups.map(group => (threeColumns || group.rows.length > 0) && <div key={group.key} className={embedded ? 'dps-col' : undefined}
+          data-search-group={embedded ? group.key : undefined}
+          data-empty={embedded && group.rows.length === 0 ? '' : undefined}>
           {embedded && <h3 className="dps-group">{t(group.key)}<span className="dps-count">{group.rows.length}</span>
-            {canOpenFirst && !group.offset && <span className="dps-key">{t('enter')}</span>}</h3>}
-          <ul className="dps-list">
+            {canOpenFirst && group.rows.length > 0 && group.offset === 0 && <span className="dps-key">{t('enter')}</span>}</h3>}
+          {group.rows.length > 0 ? <ul className="dps-list">
             {group.rows.map((result, index) => {
               const { target } = result
               const key = target.kind === 'item' ? `item:${target.item.id}`
@@ -229,7 +268,7 @@ export function apply(ctx: Context): void {
                 removal={removal} offer={embedded?.offer} reasonLabel={reasonLabel} t={t} manager={manager} resolveText={text => ctx.locale.resolveText(text)}
                 unfolding={unfold(result)} onOpen={() => open(result)} onKey={event => onKey(event, group.offset + index)} />
             })}
-          </ul>
+          </ul> : <p className="dps-col-empty">{t('noColumnMatches')}</p>}
         </div>)}
       </div>
     </section>

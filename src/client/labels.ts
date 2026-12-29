@@ -1,6 +1,6 @@
 const en = {
   search: 'Search', placeholder: 'Search plugins and components', clear: 'Clear search',
-  series: 'Modular Improvement Plan', others: 'Other DSH plugins',
+  series: 'Modular Improvement Plan', official: 'Official DSH plugins', others: 'Other plugins', noColumnMatches: 'No matches',
   count: 'Results · {count}', empty: 'No matching plugins. Try a different name or ID.',
   denied: 'You don’t have permission to view the plugin list.',
   readOnly: 'You don’t have permission to change this setting.',
@@ -19,7 +19,7 @@ export const LABELS = {
   en,
   zh: {
     search: '搜索', placeholder: '搜索插件或包内成员', clear: '清空搜索',
-    series: '模块化改良计划', others: '其他 DSH 插件',
+    series: '模块化改良计划', official: 'DSH 官方插件', others: '其他插件', noColumnMatches: '无匹配项',
     count: '共 {count} 项', empty: '没有找到匹配的插件，试试其他名称或标识。',
     denied: '当前无权查看插件列表。',
     readOnly: '当前无权更改此开关。',
@@ -35,7 +35,7 @@ export const LABELS = {
   },
   ja: {
     search: '検索', placeholder: 'プラグインやコンポーネントを検索', clear: '検索をクリア',
-    series: 'モジュール型改善計画', others: 'その他の DSH プラグイン',
+    series: 'モジュール型改善計画', official: 'DSH 公式プラグイン', others: 'その他のプラグイン', noColumnMatches: '一致なし',
     count: '{count} 件', empty: '一致するプラグインがありません。別の名前や ID をお試しください。',
     denied: 'プラグイン一覧を表示する権限がありません。',
     readOnly: 'この設定を変更する権限がありません。',
@@ -51,7 +51,7 @@ export const LABELS = {
   },
   de: {
     search: 'Suche', placeholder: 'Plugins und Komponenten suchen', clear: 'Suche löschen',
-    series: 'Modularer Verbesserungsplan', others: 'Weitere DSH-Plugins',
+    series: 'Modularer Verbesserungsplan', official: 'Offizielle DSH-Plugins', others: 'Weitere Plugins', noColumnMatches: 'Keine Treffer',
     count: 'Ergebnisse · {count}', empty: 'Keine Treffer. Versuchen Sie einen anderen Namen oder eine andere ID.',
     denied: 'Sie haben keine Berechtigung, die Plugin-Liste anzuzeigen.',
     readOnly: 'Sie haben keine Berechtigung, diese Einstellung zu ändern.',
@@ -67,7 +67,7 @@ export const LABELS = {
   },
   es: {
     search: 'Buscar', placeholder: 'Buscar complementos y componentes', clear: 'Borrar búsqueda',
-    series: 'Plan de mejora modular', others: 'Otros complementos de DSH',
+    series: 'Plan de mejora modular', official: 'Complementos oficiales de DSH', others: 'Otros complementos', noColumnMatches: 'Sin coincidencias',
     count: 'Resultados · {count}', empty: 'Sin coincidencias. Pruebe con otro nombre o ID.',
     denied: 'No tiene permiso para ver la lista de complementos.',
     readOnly: 'No tiene permiso para cambiar este ajuste.',
@@ -83,7 +83,7 @@ export const LABELS = {
   },
   fr: {
     search: 'Recherche', placeholder: 'Rechercher des plugins et composants', clear: 'Effacer la recherche',
-    series: 'Plan d’amélioration modulaire', others: 'Autres plugins DSH',
+    series: 'Plan d’amélioration modulaire', official: 'Plugins officiels DSH', others: 'Autres plugins', noColumnMatches: 'Aucun résultat',
     count: 'Résultats · {count}', empty: 'Aucun résultat. Essayez un autre nom ou identifiant.',
     denied: 'Vous n’avez pas accès à la liste des plugins.',
     readOnly: 'Vous n’avez pas le droit de modifier ce réglage.',
@@ -99,7 +99,7 @@ export const LABELS = {
   },
   pt: {
     search: 'Pesquisar', placeholder: 'Pesquisar plug-ins e componentes', clear: 'Limpar pesquisa',
-    series: 'Plano de melhoria modular', others: 'Outros plug-ins do DSH',
+    series: 'Plano de melhoria modular', official: 'Plug-ins oficiais do DSH', others: 'Outros plug-ins', noColumnMatches: 'Nenhum resultado',
     count: 'Resultados · {count}', empty: 'Nenhum resultado. Tente outro nome ou ID.',
     denied: 'Você não tem permissão para ver a lista de plug-ins.',
     readOnly: 'Você não tem permissão para alterar esta configuração.',
@@ -115,7 +115,7 @@ export const LABELS = {
   },
   ru: {
     search: 'Поиск', placeholder: 'Поиск плагинов и компонентов', clear: 'Очистить поиск',
-    series: 'План модульных улучшений', others: 'Другие плагины DSH',
+    series: 'План модульных улучшений', official: 'Официальные плагины DSH', others: 'Другие плагины', noColumnMatches: 'Нет совпадений',
     count: 'Результаты · {count}', empty: 'Ничего не найдено. Попробуйте другое название или идентификатор.',
     denied: 'У вас нет доступа к списку плагинов.',
     readOnly: 'У вас нет прав на изменение этой настройки.',

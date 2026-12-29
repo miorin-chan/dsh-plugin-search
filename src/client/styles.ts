@@ -111,7 +111,13 @@ ${UNINSTALL_CSS}
 .dsh-plugin-search[data-mode=universe] .dps-group {
   display: flex; align-items: baseline; margin: 0 0 4px; font-size: 14px; line-height: 22px; font-weight: 500;
 }
-.dsh-plugin-search[data-mode=universe] [data-search-group] + [data-search-group] { margin-top: 20px; }
+.dsh-plugin-search[data-mode=universe] .dps-groups { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.dsh-plugin-search[data-mode=universe] .dps-col { min-width: 0; }
+.dsh-plugin-search[data-mode=universe] .dps-col-empty { margin: 0; padding: 8px 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-tertiary); }
+.dsh-universe:not([data-wide-results]) .dsh-plugin-search[data-mode=universe] .dps-col[data-empty] { display: none; }
+.dsh-universe[data-wide-results] .dsh-plugin-search[data-mode=universe] .dps-groups[data-columns="3"] {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 24px; align-items: start;
+}
 .dsh-plugin-search[data-mode=universe] .dps-count {
   margin-inline-start: 6px; font-weight: 400; color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums;
 }

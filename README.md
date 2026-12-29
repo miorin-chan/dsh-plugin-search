@@ -7,7 +7,8 @@ For standalone search, open the **Plugin search** bundle under **Plugins → Ins
 Search works across translations. For example, `撤回消息` finds **Left Unsaid** in an English interface.
 Use the arrow keys to move through results, Enter to open one and Escape to clear the query.
 
-Universe groups **Modular Improvement Plan** results separately from **Other DSH plugins**.
+Universe groups search results into **Modular Improvement Plan**, **Official DSH plugins** and **Other plugins**.
+On a wide list, the three groups appear side by side with the current view's column first.
 Select an uninstalled feature in the series to preview it or an installed bundle to unfold its settings below the row.
 Search pauses switches and uninstall actions while Universe runs maintenance.
 Choose a status under **Filter** beside the search field, and combine it with a purpose if needed.
