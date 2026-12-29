@@ -47,7 +47,7 @@ function setup(t, read = () => success(pkg), readRows = async () => success(), w
   const originalProvide = ctx.provide
   ctx.provide = (name, service) => {
     assert.equal(name, 'atlasPluginSearch')
-    assert.deepEqual(Object.keys(service), ['Engine'])
+    assert.equal(service.supportsBundleFilter, true)
     originalProvide(name, service)
     ctx.effect(() => () => ctx.removeService(name))
   }
@@ -186,6 +186,27 @@ test('Universe keeps its list, with inline switches, until a query or a status a
   assert.equal(page.reads(), 1, 'asking again needs no second inventory')
   await page.embed(catalog, false, false)
   assert.deepEqual(page.answer(), {}, 'without access Universe falls back to its own list')
+})
+
+test('Universe can exclude a native bundle before indexing, counting and choosing the first result', async t => {
+  const hidden = { ...pkg, name: 'outside-universe', description: '共享关键词' }
+  const shown = { ...pkg, name: 'ordinary-plugin', description: '共享关键词', rows: [] }
+  const page = setup(t, () => success(hidden, shown))
+  await page.embed([])
+  await page.ask({ includeBundle: bundle => bundle.name !== hidden.name, query: '共享关键词' })
+  assert.deepEqual(found(page), [shown.name])
+  assert.equal(page.status(), '共 1 项')
+  assert.equal(page.answer().control(hidden.name, hidden.name), undefined)
+  await page.press('Enter')
+  assert.deepEqual(page.opened.splice(0), [['native', shown.name]])
+  await page.ask({ query: 'restore-local' })
+  assert.deepEqual(page.answer().groups, [])
+  await page.press('Enter')
+  assert.deepEqual(page.opened, [])
+  await page.unmount()
+  await page.render()
+  await page.type('restore-local')
+  assert.deepEqual(found(page), [hidden.name])
 })
 
 test('a switch keeps its place while the inventory loads and disappears when it cannot be read', async t => {

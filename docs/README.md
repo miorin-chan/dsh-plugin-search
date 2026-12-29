@@ -14,6 +14,10 @@
 `Engine` 不渲染搜索框和筛选，只回答万物提出的查询。
 万物传入关键词 `query`、状态 `state`、用途 `topic`、系列目录 `catalog`、维护状态 `busy`，
 以及原生 `useRemoteAccess`、`openPackage` 和预览入口 `openDiscovery`。
+服务通过 `supportsBundleFilter: true` 声明支持 `includeBundle(bundle)`。
+在万物中，先按这个条件过滤原生包清单，再建立索引、计算结果数并提供开关。
+独立搜索仍使用完整清单。
+
 `offer` 返回未安装成员的行尾操作，结果列表原样显示。
 万物可通过 `packageTag(name)` 在包标题旁显示平台图标、「实验性」等只读标记。
 目录中的 `tagLabels` 提供标签的各语译名。用任一译名搜索时，已显示的标签不会再列为别称。

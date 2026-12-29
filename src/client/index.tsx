@@ -45,6 +45,8 @@ interface EngineProps extends SearchProps {
   field: RefObject<HTMLInputElement | null>
   clear: () => void
   catalog: readonly CatalogEntry[]
+  /** Restrict the native inventory to the packages available on the embedding page. */
+  includeBundle?: (bundle: BundleInfo) => boolean
   /** What a package unfolds beneath its row. Without it, or for a package that has nothing here, the row opens the native details. */
   unfold?: (name: string) => Unfolding | undefined
   openDiscovery: (name: string) => void
@@ -129,7 +131,10 @@ export function apply(ctx: Context): void {
   function Search({ query, filter, field, clear, embedded, controls, openPackage, useRemoteAccess }: CoreProps) {
     const filtering = query.trim() !== '' || filter !== 'all'
     const active = !embedded || filtering
-    const { canRead, inventory, refresh, retry } = useInventory(ctx, useRemoteAccess)
+    const { canRead, inventory: native, refresh, retry } = useInventory(ctx, useRemoteAccess)
+    const include = embedded?.includeBundle
+    const inventory = useMemo(() => native.status === 'ready' && include
+      ? { ...native, bundles: native.bundles.filter(include) } : native, [native, include])
     const canSetBundles = useRemoteAccess('pluginManager/setBundleEnabled')
     const canSetPlugins = useRemoteAccess('pluginManager/setPluginEnabled')
     const version = useSyncExternalStore(subscribeItems, () => ctx.slots.getVersion('plugins.item'))
@@ -311,7 +316,7 @@ export function apply(ctx: Context): void {
     return <Search {...props} filter={FILTERS.find(value => value === props.state) ?? 'all'} embedded={props} />
   }
 
-  ctx.provide('atlasPluginSearch', { Engine })
+  ctx.provide('atlasPluginSearch', { Engine, supportsBundleFilter: true })
   ctx.effect(() => ctx.slots.inject('plugins.detail.section', () => ctx.slots.register(
     { name: 'plugins.detail.section', id: PACKAGE },
     function Detail({ subject, useRemoteAccess }: PropsRuntime<'plugins.detail.section'>) {
