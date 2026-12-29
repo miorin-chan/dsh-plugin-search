@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5 — 2026-12-29
+
+- Split official and other plugins into three Universe search columns.
+
 ## 0.1.4 — 2026-12-29
 
 - Update `@miorin/dsh-plugin-manager-ui` to `0.1.2` so retired activity collector names

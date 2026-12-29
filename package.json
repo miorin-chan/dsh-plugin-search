@@ -1,6 +1,6 @@
 {
   "name": "@miorin/dsh-plugin-search",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "license": "MIT",
   "description": "Search plugins and components by name, ID or purpose in Universe or on this plugin’s detail page.",
   "type": "module",
