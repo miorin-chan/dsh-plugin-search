@@ -21,7 +21,9 @@ import { useUninstall } from './uninstall.js'
 
 const NS = 'dsh-plugin-search'
 const PACKAGE = '@miorin/dsh-plugin-search'
-export const inject = ['locale', 'slots', 'remote', 'remote:pluginManager', 'pluginNavigation']
+export const inject = ['locale', 'slots', 'remote', 'remote:pluginManager', 'pluginNavigation'] satisfies
+  (keyof Context | 'remote:pluginManager')[]
+type PluginContext = Pick<Context, Extract<(typeof inject)[number], keyof Context> | 'effect' | 'on' | 'provide'>
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -80,7 +82,7 @@ interface CoreProps extends SearchProps {
 type Inventory = { status: 'loading' | 'error' }
   | { status: 'ready'; bundles: readonly BundleInfo[]; plugins: readonly PluginInfo[]; rowsFailed: boolean }
 
-async function readBundles(ctx: Context, canReadRows: boolean): Promise<Inventory> {
+async function readBundles(ctx: PluginContext, canReadRows: boolean): Promise<Inventory> {
   const manager = ctx.remote.pluginManager
   // Missing optional runtime information should not prevent searching the manifest.
   const [bundles, rows] = await Promise.all([
@@ -92,7 +94,7 @@ async function readBundles(ctx: Context, canReadRows: boolean): Promise<Inventor
   return { status: 'ready', bundles: bundles.value, plugins, rowsFailed: canReadRows && !rows?.ok }
 }
 
-function useInventory(ctx: Context, useRemoteAccess: SearchProps['useRemoteAccess']) {
+function useInventory(ctx: PluginContext, useRemoteAccess: SearchProps['useRemoteAccess']) {
   const canRead = useRemoteAccess('pluginManager/listBundles')
   const canReadRows = useRemoteAccess('pluginManager/listPlugins')
   const [inventory, setInventory] = useState<Inventory>({ status: 'loading' })
@@ -121,7 +123,7 @@ function useInventory(ctx: Context, useRemoteAccess: SearchProps['useRemoteAcces
   return { canRead, inventory, refresh: () => reload.current?.(), retry: () => setAttempt(value => value + 1) }
 }
 
-export function apply(ctx: Context): void {
+export function apply(ctx: PluginContext): void {
   ctx.effect(() => ctx.locale.register(NS, LABELS), `${NS}: labels`)
   const t = ctx.locale.bind(NS)
   const manager = ctx.locale.bind('pluginManager')
