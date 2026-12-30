@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6 — 2026-12-30
+
+- Respect Universe visibility when showing grouped search results for native plugins.
+
 ## 0.1.5 — 2026-12-29
 
 - Split official and other plugins into three Universe search columns.
