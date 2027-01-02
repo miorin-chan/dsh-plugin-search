@@ -125,7 +125,7 @@
 
 ## 验证
 
-在本仓运行 `pnpm install --frozen-lockfile`、`npm test`、`npm run check` 和 `npm pack --dry-run --json`。
+在本仓运行 `pnpm install --frozen-lockfile`、`pnpm test`、`pnpm run check` 和 `pnpm pack --dry-run --json`。
 在工作区根目录执行 `node tools/new-dsh-plugin/cli.mts --check plugins/dsh-plugin-search`。
 用一次性 Web profile 分别检查万物搜索和独立包详情，覆盖跨语言成员搜索、目录去重与预览、
 详情返回、空结果、窄屏和停用清理。
